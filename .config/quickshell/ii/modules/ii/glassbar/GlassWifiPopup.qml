@@ -22,12 +22,23 @@ StyledPopup {
     readonly property int frequency: ap?.frequency || polledFrequency
 
     onActiveChanged: if (active) details.running = true
+    // Keep the details current while it is open (timer below), and drop them once the connection is gone.
+    onOnlineChanged: {
+        if (online) { if (active) details.running = true }
+        else { address = ""; speed = ""; polledStrength = 0; polledFrequency = 0 }
+    }
     Column {
         id: col
         anchors.centerIn: parent
         width: 250
         spacing: 6
 
+        Timer {
+            interval: 3000
+            repeat: true
+            running: root.active && root.online
+            onTriggered: details.running = true
+        }
         Process { // "<ip>|<link speed>" of the connected Wi-Fi (or wired) device
             id: details
             command: ["bash", "-c", `

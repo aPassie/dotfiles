@@ -14,7 +14,8 @@ import qs.services.network
 Singleton {
     id: root
 
-    property bool wifi: true
+    property bool rawWifi: true
+    readonly property bool wifi: rawWifi && !wifiLinkLost
     property bool ethernet: false
 
     property bool wifiEnabled: false
@@ -30,7 +31,19 @@ Singleton {
             return 1;
         return b.strength - a.strength;
     })
-    property string wifiStatus: "disconnected"
+    property string rawWifiStatus: "disconnected" // as NetworkManager reports it
+    // NetworkManager keeps a connection "connected" for up to a minute after its access point has
+    // gone (a hotspot switched off) while it tries to get back on. The scan list stops marking the
+    // network active at once, so while the two disagree, call it connecting.
+    readonly property bool wifiLinkLost: rawWifiStatus === "connected" && active === null && wifiNetworks.length > 0
+    readonly property string wifiStatus: wifiLinkLost ? "connecting" : rawWifiStatus
+    // The access point vanishing produces no NetworkManager event, so look again now and then.
+    Timer {
+        interval: 5000
+        repeat: true
+        running: root.rawWifiStatus === "connected"
+        onTriggered: getNetworks.running = true
+    }
     property var savedSsids: [] // Wi-Fi networks this machine has a saved profile for
     // SSID -> its saved profiles' UUIDs, most recently used first. Profiles are matched by the SSID
     // inside them (their names can differ) and used by UUID (names can repeat).
@@ -341,9 +354,9 @@ Singleton {
                     }
                 }
             });
-            root.wifiStatus = wifiStatus;
+            root.rawWifiStatus = wifiStatus;
             root.ethernet = hasEthernet;
-            root.wifi = hasWifi;
+            root.rawWifi = hasWifi;
         }
     }
 
@@ -362,10 +375,8 @@ Singleton {
         id: updateNetworkStrength
         running: true
         command: ["sh", "-c", "nmcli -f IN-USE,SIGNAL,SSID device wifi | awk '/^\\*/{if (NR!=1) {print $2}}'"]
-        stdout: SplitParser {
-            onRead: data => {
-                root.networkStrength = parseInt(data);
-            }
+        stdout: StdioCollector {
+            onStreamFinished: root.networkStrength = parseInt(text) || 0 // nothing in use: 0, not the last value
         }
     }
 
