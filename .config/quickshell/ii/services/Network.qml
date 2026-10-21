@@ -32,6 +32,13 @@ Singleton {
     })
     property string wifiStatus: "disconnected"
     property var savedSsids: [] // Wi-Fi networks this machine has a saved profile for
+    // SSID -> its saved profiles' UUIDs, most recently used first. Profiles are matched by the SSID
+    // inside them (their names can differ) and used by UUID (names can repeat).
+    property var savedProfiles: ({})
+    property string savedUuidKey: ""
+    function profileFor(ssid: string): string {
+        return root.savedProfiles[ssid]?.[0] ?? "";
+    }
 
     function refreshList(): void {
         getNetworks.running = true;
@@ -40,7 +47,8 @@ Singleton {
         quietRescanProc.running = true;
     }
     function forgetWifiNetwork(ssid: string): void {
-        forgetProc.exec(["nmcli", "connection", "delete", "id", ssid]);
+        const uuids = root.savedProfiles[ssid] ?? [];
+        if (uuids.length > 0) forgetProc.exec(["nmcli", "connection", "delete", ...uuids]);
     }
 
     property string networkName: ""
@@ -79,12 +87,15 @@ Singleton {
         rescanProcess.running = true;
     }
 
-    // If an attempt fails, go back to the network that was in use before it.
-    readonly property string fallbackScript: 'rc=$?; if [ $rc -ne 0 ] && [ -n "$PREV" ] && [ "$PREV" != "$SSID" ]; then nmcli connection up id "$PREV" >/dev/null 2>&1; fi; exit $rc'
+    // The Wi-Fi profile in use before an attempt; if the attempt fails, go back to it.
+    // -w bounds each attempt (nmcli would otherwise wait 90 s on a network that is out of range).
+    readonly property string prevScript: 'PREV=$(nmcli -t -f UUID,TYPE connection show --active | awk -F: \'$2=="802-11-wireless"{print $1; exit}\'); '
+    readonly property string fallbackScript: 'rc=$?; if [ $rc -ne 0 ] && [ -n "$PREV" ] && [ "$PREV" != "$UUID" ]; then nmcli -w 30 connection up uuid "$PREV" >/dev/null 2>&1; fi; exit $rc'
 
     function connectToWifiNetwork(accessPoint: WifiAccessPoint): void {
         accessPoint.error = "";
-        const saved = root.savedSsids.includes(accessPoint.ssid);
+        const uuid = root.profileFor(accessPoint.ssid);
+        const saved = uuid.length > 0;
         // A protected network we have no password for: ask first. Trying to join without one
         // would only drop the current connection and then fail.
         if (accessPoint.isSecure && !saved) {
@@ -94,9 +105,9 @@ Singleton {
         accessPoint.askingPassword = false;
         root.wifiConnectTarget = accessPoint;
         connectProc.exec({
-            "environment": { "SSID": accessPoint.ssid, "PREV": root.active?.ssid ?? "", "SAVED": saved ? "1" : "", "LANG": "C", "LC_ALL": "C" },
-            "command": ["bash", "-c",
-                'if [ -n "$SAVED" ]; then nmcli connection up id "$SSID"; else nmcli device wifi connect "$SSID"; fi; ' + root.fallbackScript]
+            "environment": { "SSID": accessPoint.ssid, "UUID": uuid, "LANG": "C", "LC_ALL": "C" },
+            "command": ["bash", "-c", root.prevScript +
+                'if [ -n "$UUID" ]; then nmcli -w 45 connection up uuid "$UUID"; else nmcli -w 45 device wifi connect "$SSID"; fi; ' + root.fallbackScript]
         })
     }
 
@@ -107,18 +118,27 @@ Singleton {
         accessPoint.error = "";
         root.wifiConnectTarget = accessPoint;
         passwordConnectProc.exec({
-            "environment": { "PASSWORD": password, "SSID": accessPoint.ssid, "PREV": root.active?.ssid ?? "",
-                             "SAVED": root.savedSsids.includes(accessPoint.ssid) ? "1" : "", "LANG": "C", "LC_ALL": "C" },
-            "command": ["bash", "-c",
-                'if [ -n "$SAVED" ]; then nmcli connection modify "$SSID" wifi-sec.psk "$PASSWORD" && nmcli connection up id "$SSID"; ' +
+            "environment": { "PASSWORD": password, "SSID": accessPoint.ssid, "UUID": root.profileFor(accessPoint.ssid), "LANG": "C", "LC_ALL": "C" },
+            "command": ["bash", "-c", root.prevScript +
+                // psk-flags 0: NetworkManager keeps the password itself instead of asking a desktop agent each time
+                'if [ -n "$UUID" ] && nmcli connection modify uuid "$UUID" 802-11-wireless-security.psk "$PASSWORD" 802-11-wireless-security.psk-flags 0 2>/dev/null; then ' +
+                'nmcli -w 45 connection up uuid "$UUID"; ' +
+                // no profile, or one that cannot hold a password (saved as an open network): start a new one
+                'else [ -n "$UUID" ] && nmcli connection delete uuid "$UUID" >/dev/null 2>&1; UUID=""; ' +
                 // a failed first join leaves a profile with the wrong password behind: remove it
-                'else nmcli device wifi connect "$SSID" password "$PASSWORD" || { rc=$?; nmcli connection delete id "$SSID" >/dev/null 2>&1; (exit $rc); }; fi; ' +
+                'nmcli -w 45 device wifi connect "$SSID" password "$PASSWORD" || { rc=$?; nmcli connection delete id "$SSID" >/dev/null 2>&1; (exit $rc); }; fi; ' +
                 root.fallbackScript]
         })
     }
 
+    function failureText(msg: string): string {
+        if (/No network with SSID|ssid-not-found|not found/i.test(msg)) return "Out of range";
+        if (/timeout|timed out/i.test(msg)) return "Timed out";
+        return "Couldn't connect";
+    }
+
     function disconnectWifiNetwork(): void {
-        if (active) disconnectProc.exec(["nmcli", "connection", "down", active.ssid]);
+        if (active) disconnectProc.exec(["bash", "-c", 'nmcli -t -f UUID,TYPE connection show --active | awk -F: \'$2=="802-11-wireless"{print $1}\' | xargs -r nmcli connection down uuid']);
     }
 
     function openPublicWifiPortal() {
@@ -131,9 +151,9 @@ Singleton {
         changePasswordProc.exec({
             "environment": {
                 "PASSWORD": password,
-                "SSID": network.ssid
+                "UUID": root.profileFor(network.ssid)
             },
-            "command": ["bash", "-c", 'nmcli connection modify "$SSID" wifi-sec.psk "$PASSWORD"']
+            "command": ["bash", "-c", '[ -n "$UUID" ] && nmcli connection modify uuid "$UUID" 802-11-wireless-security.psk "$PASSWORD" 802-11-wireless-security.psk-flags 0']
         })
     }
 
@@ -156,12 +176,32 @@ Singleton {
     Process {
         id: savedProc
         running: true
-        command: ["nmcli", "-t", "-f", "NAME,TYPE", "connection", "show"]
+        command: ["nmcli", "-t", "-f", "UUID,TYPE", "connection", "show"]
         environment: ({ LANG: "C", LC_ALL: "C" })
         stdout: StdioCollector {
             onStreamFinished: {
-                root.savedSsids = text.split("\n").filter(l => l.endsWith(":802-11-wireless"))
-                    .map(l => l.slice(0, l.lastIndexOf(":")).replace(/\\:/g, ":"))
+                const uuids = text.split("\n").filter(l => l.endsWith(":802-11-wireless")).map(l => l.split(":")[0])
+                const key = uuids.join(" ")
+                if (key === root.savedUuidKey) return // runs on every NetworkManager event: only look inside when profiles change
+                root.savedUuidKey = key
+                if (uuids.length === 0) { root.savedProfiles = {}; root.savedSsids = []; return }
+                savedDetailProc.exec(["nmcli", "-g", "802-11-wireless.ssid,connection.uuid,connection.timestamp", "connection", "show", ...uuids])
+            }
+        }
+    }
+    Process {
+        id: savedDetailProc
+        environment: ({ LANG: "C", LC_ALL: "C" })
+        stdout: StdioCollector {
+            onStreamFinished: {
+                // one block per profile: ssid, uuid, timestamp, then a blank line
+                const found = text.split("\n\n").map(b => b.split("\n")).filter(b => b.length >= 3 && b[1].length > 0)
+                    .map(b => ({ ssid: b[0], uuid: b[1], ts: parseInt(b[2]) || 0 }))
+                    .sort((a, b) => b.ts - a.ts)
+                const map = {}
+                for (const p of found) (map[p.ssid] = map[p.ssid] ?? []).push(p.uuid)
+                root.savedProfiles = map
+                root.savedSsids = Object.keys(map)
             }
         }
     }
@@ -178,22 +218,14 @@ Singleton {
                 getNetworks.running = true
             }
         }
-        stderr: SplitParser {
-            onRead: line => {
-                // print("err:", line)
-                if (line.includes("Secrets were required") && root.wifiConnectTarget?.isSecure) {
-                    root.wifiConnectTarget.askingPassword = true
-                }
-            }
-        }
+        stderr: StdioCollector { id: connectErr }
         onExited: (exitCode, exitStatus) => {
             const target = root.wifiConnectTarget
             if (target) {
-                // A protected network that fails here needs its password; an open one simply failed.
-                if (exitCode !== 0 && target.isSecure) target.askingPassword = true
-                else target.askingPassword = false
-                target.error = (exitCode !== 0 && !target.isSecure) ? "Couldn't connect" : ""
-                if (!target.isSecure) target.askingPassword = false
+                // Ask for the password only when that is what failed; otherwise say what happened.
+                const needsPassword = exitCode !== 0 && target.isSecure && /Secrets were required|no-secrets|802-1x|4-way|psk/i.test(connectErr.text)
+                target.askingPassword = needsPassword
+                target.error = exitCode === 0 || needsPassword ? "" : root.failureText(connectErr.text)
             }
             root.wifiConnectTarget = null
             getNetworks.running = true
@@ -212,7 +244,7 @@ Singleton {
                 } else {
                     target.askingPassword = true
                     const msg = passwordConnectErr.text
-                    target.error = /Secrets were required|psk|password|802-1x|4-way/i.test(msg) ? "Wrong password" : "Couldn't connect"
+                    target.error = /Secrets were required|no-secrets|psk|password|802-1x|4-way/i.test(msg) ? "Wrong password" : root.failureText(msg)
                 }
             }
             root.wifiConnectTarget = null
