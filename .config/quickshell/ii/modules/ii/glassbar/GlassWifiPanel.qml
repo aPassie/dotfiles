@@ -159,6 +159,14 @@ GlassPanel {
                     entry.modelData.askingPassword = false
                     entry.modelData.error = ""
                 }
+                // Once connected (or the password is no longer wanted) the field goes, and with it the
+                // hold on the panel. A row that disappears because it became the connected network
+                // must let go too, or the panel would never close.
+                Connections {
+                    target: entry.modelData
+                    function onAskingPasswordChanged() { if (!entry.modelData.askingPassword) pass.text = "" }
+                }
+                Component.onDestruction: if (col.typingFor === entry.modelData?.ssid) col.typingFor = ""
 
                 GlassRow {
                     glyph: GlassPanels.sf.wifi
