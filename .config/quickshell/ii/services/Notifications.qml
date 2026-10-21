@@ -209,6 +209,11 @@ Singleton {
         root.discard(id); // Emit signal
     }
 
+    IpcHandler { // qs -c ii ipc call notifications clear
+        target: "notifications"
+        function clear(): void { root.discardAllNotifications() }
+    }
+
     function discardAllNotifications() {
         root.list = []
         triggerListChange()
