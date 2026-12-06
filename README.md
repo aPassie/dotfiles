@@ -6,6 +6,22 @@ My desktop on Arch Linux: the **niri** compositor with a clear-glass shell built
 Files mirror `$HOME`. `install.sh` copies them into place; `CLAUDE.md` is the full rebuild guide
 written for Claude Code.
 
+## Fixes you might need even without this setup
+
+The [`fixes/`](fixes/) folder has standalone write-ups of problems I solved along the way. Each one has the symptom, the cause and the fix, so you can use it without any of my config.
+
+- [niri can't mirror displays, and `niri msg output` changes vanish](fixes/niri-mirror-displays.md)
+- [Quickshell screenshot and recording crash on Qt 6.11](fixes/quickshell-region-selector-qt611.md)
+- [Laptop randomly idles at ~25 W instead of ~9 W (iGPU + NVIDIA dGPU)](fixes/hybrid-gpu-25w-idle-race.md)
+- [On-demand NVIDIA dGPU for CUDA or HDMI on niri without hangs](fixes/dgpu-compute-toggle-niri.md)
+- [Screen blanks about a minute after unlocking (hypridle + hyprlock)](fixes/hypridle-blanks-after-unlock.md)
+- [KDE file picker on niri without breaking screen sharing](fixes/xdg-portal-kde-on-niri.md)
+- [Blur patch left behind after closing a Quickshell panel](fixes/quickshell-blur-ghost.md)
+- [Ethernet loses its routes minutes after plugging in while Wi-Fi is on](fixes/ethernet-drops-with-wifi-arp.md)
+- [hyprlock config gotchas (font size, positions, `#` in colours)](fixes/hyprlock-config-gotchas.md)
+- [HEVC VAAPI abort and pink AV1 blocks on a Radeon 780M](fixes/mesa-780m-video-decode.md)
+- [Per-app power draw in watts from RAPL](fixes/rapl-battery-consumers.md)
+
 ## What's here
 
 | Part | Where | What it is |
