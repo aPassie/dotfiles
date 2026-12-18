@@ -223,8 +223,23 @@ ensure_external_live() {
     [ -n "$EXTERNAL" ] && return 0
     dgpu_unit_exists || return 1
 
-    local we_started=0
-    systemctl is-active --quiet "$DGPU_UNIT" || we_started=1
+    # Already in display mode (niri holds the card): the connector exists and
+    # was just probed — nothing to power up, and nothing we could power down.
+    # Do NOT key this off `systemctl is-active`: a refused stop leaves the unit
+    # inactive while the GPU is still up, which used to make every retry
+    # "start" it again and then fail to roll it back.
+    if [ "$(dgpu_mode)" = "display" ]; then
+        local _
+        for _ in 1 2 3 4 5 6; do
+            detect_outputs
+            [ -n "$EXTERNAL" ] && return 0
+            [ "$(hdmi_link_status)" = "disconnected" ] && return 1
+            sleep 0.25
+        done
+        return 1
+    fi
+
+    local we_started=1
     systemctl start "$DGPU_UNIT" >/dev/null 2>&1 || return 1
 
     # udev "add" is async — poll for the output rather than racing it.
@@ -244,11 +259,35 @@ ensure_external_live() {
     done
 
     # No external output materialised — put the rail back if we raised it.
-    if [ "$we_started" -eq 1 ]; then
+    # Only possible while niri has not opened the card yet; once it has, the
+    # teardown refuses (a hot-remove would hang the kernel) and the GPU stays
+    # loaded until logout.
+    if [ "$we_started" -eq 1 ] && ! dgpu_held; then
         systemctl stop "$DGPU_UNIT" >/dev/null 2>&1 || true
-        systemctl is-active --quiet "$DGPU_UNIT" && ROLLBACK_FAILED=1
     fi
+    [ "$(dgpu_mode)" = "display" ] && ROLLBACK_FAILED=1
+    systemctl reset-failed "$DGPU_UNIT" >/dev/null 2>&1 || true
     return 1
+}
+
+# True if a process (niri) has the dGPU's DRM card/render node open.
+dgpu_held() {
+    local n nodes=""
+    for n in /sys/bus/pci/devices/$DGPU_PCI/drm/card* /sys/bus/pci/devices/$DGPU_PCI/drm/renderD*; do
+        [ -e "$n" ] && nodes="$nodes /dev/dri/${n##*/}"
+    done
+    [ -n "$nodes" ] && fuser -s $nodes 2>/dev/null
+}
+
+# One-line truth about what a held-but-unused dGPU costs right now.
+dgpu_idle_note() {
+    local rs
+    rs="$(cat "/sys/bus/pci/devices/$DGPU_PCI/power/runtime_status" 2>/dev/null)"
+    if grep -qs 'Runtime D3 status: *Enabled' /proc/driver/nvidia/gpus/*/power; then
+        echo "It idles in D3cold (~0 W) and powers off fully at logout."
+    else
+        echo "Runtime D3 is off in the driver, so it stays awake (runtime ${rs:-unknown}, a few W) until you log out."
+    fi
 }
 
 save_state() { mkdir -p "$STATE_DIR"; printf 'mode=%s\narrangement=%s\n' "$1" "$2" >"$STATE_FILE"; }
@@ -322,8 +361,8 @@ cmd_set() {
             if ! ensure_external_live; then
                 case "$(hdmi_link_status)" in
                     disconnected)
-                        msg="no monitor detected on HDMI - the port reports disconnected with no EDID. Check the cable is seated and the monitor is powered on."
-                        [ "$ROLLBACK_FAILED" -eq 1 ] && msg="$msg WARNING: the dGPU could not be powered back down (niri holds its DRM card, and an in-session hot-remove would hang the kernel). It will draw ~18W extra until you log out."
+                        msg="No monitor detected on HDMI. Re-plug the cable (or power-cycle the monitor) - once the port sees it, it appears on its own."
+                        [ "$ROLLBACK_FAILED" -eq 1 ] && msg="$msg The dGPU stays loaded: $(dgpu_idle_note)"
                         die "$msg" ;;
                     connected)
                         die "HDMI reports a monitor but niri did not adopt the output. Check: journalctl --user -u niri.service" ;;
@@ -372,11 +411,21 @@ cmd_release_dgpu() {
 
     [ "$(dgpu_mode)" = "off" ] && { echo "dGPU already off"; return 0; }
 
+    # niri never lets go of a card it has opened, and hot-removing it from
+    # under niri hangs the kernel — so this is the expected outcome, not an
+    # error. Don't even ask systemd (that only produces a failed unit + journal
+    # noise); say what it costs and stop.
+    if [ "$(dgpu_mode)" = "display" ] && dgpu_held; then
+        notify-send -a Displays -i video-display "dGPU parked until logout" \
+            "Display moved to the laptop panel. $(dgpu_idle_note)" 2>/dev/null || true
+        return 0
+    fi
+
     systemctl stop "$DGPU_UNIT" >/dev/null 2>&1 || true
     sleep 1
-    if [ "$(dgpu_mode)" = "display" ]; then
+    if [ "$(dgpu_mode)" != "off" ]; then
         systemctl reset-failed "$DGPU_UNIT" >/dev/null 2>&1 || true
-        die "dGPU could not be released: niri still holds its DRM card, and an in-session hot-remove would hang the kernel. It keeps drawing ~18W until you log out."
+        die "dGPU could not be powered off ($(dgpu_mode)). Check: journalctl -u $DGPU_UNIT"
     fi
     echo "dGPU released"
 }

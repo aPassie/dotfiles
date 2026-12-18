@@ -12,9 +12,14 @@ Type=oneshot
 RemainAfterExit=yes
 ExecStart=/bin/true
 # At logout: niri is already gone, so this stop runs dgpu-disable.sh which finds
-# the card free and powers it off. If display mode wasn't active, stopping the
-# already-inactive unit is an instant no-op — zero cost on normal logouts.
-ExecStop=/usr/bin/systemctl stop dgpu-display.service
+# the card free and powers it off.
+# Keyed off the REAL GPU state (nvidia_drm loaded), not the unit state: an
+# in-session stop that was refused (niri held the card) leaves the unit
+# "inactive" while the GPU is still up, and a plain stop was then a silent no-op
+# — the dGPU never powered off at logout. Re-asserting the unit first (enable is
+# idempotent on an already-up GPU) gives the stop something to tear down.
+# Normal logouts without display mode: one directory test, nothing else.
+ExecStop=/bin/sh -c 'if [ -d /sys/module/nvidia_drm ]; then systemctl is-active -q dgpu-display.service || systemctl start dgpu-display.service; systemctl stop dgpu-display.service; fi'
 
 [Install]
 WantedBy=graphical-session.target

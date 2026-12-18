@@ -85,7 +85,7 @@ gestures {
 cursor {
     xcursor-theme "Bibata-Modern-Classic-NoCross"  // user theme: crosshair → arrow (niri screenshot UI)
     xcursor-size 24
-    hide-when-typing
+    // hide-when-typing  // off: niri counts a bare Super/Mod press as typing and hides the cursor
 }
 
 // ── Output / monitor configuration ──────────────────────────────────────────

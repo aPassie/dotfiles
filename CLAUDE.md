@@ -138,9 +138,11 @@ and switched on only on demand:
   power-off can deadlock against TLP during boot and the login screen never appears.
 - `etc/udev/rules.d/99-rapl-readable.rules`: lets the battery pop-up read power draw.
 - `etc/tlp.d/01-shanks-battery.conf`, `etc/modprobe.d/mt7921e*.conf`.
-- `etc/sddm.conf` selects the login theme "silent", which is not a package: it comes from the
-  SilentSDDM project and must be installed to `/usr/share/sddm/themes/silent` first. Without
-  it, leave this file out and SDDM uses its default theme.
+- `etc/sddm.conf` selects the login theme "asterisk" (his own, in
+  `usr/share/sddm/themes/asterisk`): pitch black, big asterisks while typing, a wrong password
+  jiggles them red with "try again dear" (hyprlock's wording). Copy the theme folder to
+  `/usr/share/sddm/themes/asterisk` before this file, or SDDM shows a broken screen. Needs the
+  Rubik font (package `ttf-rubik-vf`). It always logs into niri.
 
 Enable with `sudo systemctl enable disable-nvidia-dgpu.service` (the other units are started on demand). The
 polkit rule that lets the shell start the dGPU services without a password is not in this

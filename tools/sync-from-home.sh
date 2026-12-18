@@ -46,8 +46,8 @@ cpf .config/xdg-desktop-portal .config/mimeapps.list .config/user-dirs.dirs \
 cpf .config/foot .config/fish/config.fish .config/fish/conf.d .config/fish/fish_plugins \
     .config/zathura .config/mpv/mpv.conf .config/zed/settings.json .config/btop/btop.conf .config/btop/themes \
     .config/chrome-flags.conf .config/brave-origin-beta-flags.conf
-# ── keyboard remap + push-to-talk dictation ─────────────────────────────────
-cpf .config/xremap .local/bin/ptt .local/share/ptt/pttd.py
+# ── keyboard remap (lock-screen Esc) + push-to-talk dictation ─────────────────────────────────
+cpf .config/xremap .local/bin/lock-esc .local/bin/ptt .local/share/ptt/pttd.py
 # ── user services ───────────────────────────────────────────────────────────
 for u in dgpu-power-off.service dolphin-warm.service pttd.service xremap.service \
          screenoff-after-lock.service screenoff-after-lock.timer glass-doctor.service glass-doctor.path phonelinkd.service; do
@@ -106,5 +106,8 @@ sys /usr/local/bin/niri-smart-maximize \
     /etc/modprobe.d/nvidia-no-autoload.conf /etc/modprobe.d/mt7921e.conf /etc/modprobe.d/mt7921e-aspm.conf \
     /etc/udev/rules.d/99-rapl-readable.rules /etc/udev/rules.d/90-brightnessctl.rules \
     /etc/tlp.d/01-shanks-battery.conf /etc/sddm.conf
+
+# login theme (a folder, so not via sys)
+[ -d /usr/share/sddm/themes/asterisk ] && { rm -rf system/usr/share/sddm/themes/asterisk; mkdir -p system/usr/share/sddm/themes; cp -r --no-preserve=ownership,mode /usr/share/sddm/themes/asterisk system/usr/share/sddm/themes/; }
 
 echo; echo "synced. Review with: git status --short | head -50"

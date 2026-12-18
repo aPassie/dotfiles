@@ -10,6 +10,17 @@ modmap:
         release:
           launch: ["/home/shanks/.local/bin/ptt", "up"]
 
+  # macOS-style: Esc on the hyprlock screen turns the displays off.
+  # Key is NOT skipped, so Esc works normally everywhere; the script
+  # no-ops unless hyprlock is running.
+  - name: lock-esc-blank
+    remap:
+      KEY_ESC:
+        press:
+          launch: ["/home/shanks/.local/bin/lock-esc", "down"]
+        release:
+          launch: ["/home/shanks/.local/bin/lock-esc", "up"]
+
 keymap:
   - name: nautilus-backspace-up
     application:

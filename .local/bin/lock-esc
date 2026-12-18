@@ -1,0 +1,26 @@
+#!/bin/sh
+# lock-esc down|up — sent by xremap on every Esc press/release (the key still
+# reaches apps). On the hyprlock screen, Esc turns the displays off like macOS;
+# any input wakes them (niri power-off-monitors behaviour).
+pidof hyprlock >/dev/null 2>&1 || exit 0
+state="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/lock-esc.state"
+
+case "$1" in
+down)
+    # Remember if a display was on at press time, so an Esc that only wakes
+    # a blanked screen doesn't immediately blank it again.
+    on=off
+    for d in /sys/class/drm/card*-*; do
+        [ "$(cat "$d/enabled" 2>/dev/null)" = enabled ] &&
+        [ "$(cat "$d/dpms" 2>/dev/null)" = On ] && on=on && break
+    done
+    echo "$on" > "$state"
+    ;;
+up)
+    [ "$(cat "$state" 2>/dev/null)" = on ] || exit 0
+    rm -f "$state"
+    # Fire after the release so the key-up itself doesn't wake the screen.
+    sleep 0.15
+    exec niri msg action power-off-monitors
+    ;;
+esac

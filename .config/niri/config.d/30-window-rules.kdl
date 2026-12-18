@@ -78,3 +78,12 @@ window-rule {
     geometry-corner-radius 0
     clip-to-geometry true
 }
+
+// ── Kith ────────────────────────────────────────────────────────────────────
+// The phone link app: a normal floating window at its own size, not a tiled column.
+window-rule {
+    match app-id="^kith$"
+    open-floating true
+    geometry-corner-radius 16
+    clip-to-geometry true
+}

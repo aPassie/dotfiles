@@ -417,7 +417,13 @@ private:
     {
         auto *bar = qobject_cast<QToolBar *>(button->parentWidget());
         QAction *action = button->defaultAction();
-        if (!bar || !action || bar->objectName() != QLatin1String("mainToolBar") || sfFamily().isEmpty())
+        if (!bar || !action || bar->objectName() != QLatin1String("mainToolBar"))
+            return;
+        // The view button's dropdown arrow is hidden by glass.qss, so a click opens its menu
+        // (view modes, sort, Show Hidden Files...) instead of cycling the view mode.
+        if (action->objectName() == QLatin1String("view_settings") && button->popupMode() != QToolButton::InstantPopup)
+            button->setPopupMode(QToolButton::InstantPopup);
+        if (sfFamily().isEmpty())
             return;
         const auto glyph = kToolbarGlyphs.constFind(action->objectName());
         if (glyph == kToolbarGlyphs.constEnd())
