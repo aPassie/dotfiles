@@ -13,9 +13,12 @@ Singleton {
     property string wallpaper: ""
     property color tint: Qt.rgba(0.11, 0.09, 0.06, 1)
     property real tintStrength: 0.55
+    // the tint as the glass shaders take it: rgb = colour, a = how opaque the glass body is
+    function glassTint(alpha) { return Qt.vector4d(tint.r, tint.g, tint.b, alpha) }
     property int revision: 0
     // Shared with the now-playing panel so it can drop out of the media island
     property real mediaAnchorRight: 0
+    property real mediaAnchorLeft: 0     // left edge of the media island (the media panel pours out of it)
     property bool mediaIslandHovered: false
     readonly property string cacheDir: (Quickshell.env("XDG_CACHE_HOME") || (Quickshell.env("HOME") + "/.cache")) + "/quickshell/glassbar"
 

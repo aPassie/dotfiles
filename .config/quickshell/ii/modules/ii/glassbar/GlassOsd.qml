@@ -54,22 +54,18 @@ Scope {
     LazyLoader {
         active: GlobalStates.osdVolumeOpen || unload.running
 
-        component: PanelWindow {
+        component: GlassLayer {
             id: win
             screen: root.focusedScreen
-
-            color: "transparent"
-            exclusionMode: ExclusionMode.Ignore
-            exclusiveZone: 0
-            WlrLayershell.namespace: "quickshell:glass"
-            WlrLayershell.layer: WlrLayer.Overlay
             anchors.top: true
             implicitWidth: 300
             implicitHeight: root.barH + 130
             mask: Region {} // never takes the pointer
+            // Blur only while shown: on close it goes at once, not when the window is destroyed after the
+            // fade, or niri blurs an empty patch for the length of the fade (a frosted ghost).
             BackgroundEffect.blurRegion: Region {
-                Region { item: pill; radius: 22 }
-                Region { item: note.visible ? note : null; radius: 14 }
+                Region { item: GlobalStates.osdVolumeOpen ? pill : null; radius: 22 }
+                Region { item: GlobalStates.osdVolumeOpen && note.visible ? note : null; radius: 14 }
             }
 
             readonly property bool muted: Audio.sink?.audio?.muted ?? false
@@ -90,8 +86,8 @@ Scope {
                 tintStrength: 0.66
                 opacity: GlobalStates.osdVolumeOpen ? 1 : 0
                 scale: GlobalStates.osdVolumeOpen ? 1 : 0.92
-                Behavior on opacity { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
-                Behavior on scale { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
+                Behavior on opacity { GlassEase {} }
+                Behavior on scale { GlassEase {} }
 
                 Text {
                     id: icon
@@ -118,7 +114,7 @@ Scope {
                         height: parent.height
                         radius: 3
                         color: (root.kind === "volume" && win.muted) ? Qt.rgba(1, 1, 1, 0.45) : "white"
-                        Behavior on width { NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
+                        Behavior on width { GlassEase { duration: 90 } }
                     }
                     Rectangle { // past 100%
                         visible: win.level > 1

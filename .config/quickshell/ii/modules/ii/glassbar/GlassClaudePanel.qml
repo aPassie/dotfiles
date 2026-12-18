@@ -12,6 +12,8 @@ GlassPanel {
     name: "claude"
     panelWidth: 300
     anchorRight: GlassPanels.claudeRight
+    sourceLeft: GlassPanels.claudeLeft
+    sourceRight: GlassPanels.claudeRight
 
     body: Column {
         id: col
@@ -36,7 +38,7 @@ GlassPanel {
 
                 Rectangle {
                     anchors.fill: parent
-                    radius: 12
+                    radius: 19 // concentric with the panel's corner (29 less its 10 padding)
                     color: Qt.rgba(1, 1, 1, row.containsMouse ? 0.1 : 0)
                     Behavior on color { ColorAnimation { duration: 110 } }
                 }

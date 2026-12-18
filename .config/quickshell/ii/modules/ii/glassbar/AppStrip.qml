@@ -36,19 +36,27 @@ Item {
     function words(s) {
         return String(s || "").toLowerCase().split(/[^a-z0-9]+/).filter(p => p.length > 2 && !root.filler.includes(p))
     }
+    // Window app-ids can be short ("fdm" for Free Download Manager), so also use the name of the
+    // installed app whose id or StartupWMClass is that app-id.
+    function windowWords(appId) {
+        const e = DesktopEntries.byId(appId) ?? DesktopEntries.applications.values.find(e => e.startupClass === appId)
+        return words(appId + " " + (e?.name ?? ""))
+    }
     function sameApp(item, appId) {
-        const a = words(item.id + " " + item.title + " " + item.tooltipTitle), b = words(appId)
+        const a = words(item.id + " " + item.title + " " + item.tooltipTitle), b = windowWords(appId)
         return a.some(x => b.some(y => x === y || (y.length > 3 && x.includes(y)) || (x.length > 3 && y.includes(x))))
     }
 
     // The installed app a tray icon belongs to. Tray ids are often useless ("discord_status_icon_1",
     // empty title), and the fuzzy desktop-entry lookup then returns an unrelated app, so match on
-    // whole words only: first an app whose id or name is one of the icon's words, then any shared word.
+    // whole words only: first an app whose id or name is one of the icon's words, then one whose name
+    // words are all among the icon's, then any shared word (loose: "manager" alone matched Kvantum Manager).
     function entryFor(item) {
         const w = words(item.id + " " + item.title + " " + item.tooltipTitle)
         if (w.length === 0) return null
         const apps = DesktopEntries.applications.values
         return apps.find(e => w.includes(String(e.id).toLowerCase()) || w.includes(String(e.name).toLowerCase()))
+            ?? apps.find(e => { const n = words(e.name); return n.length > 0 && n.every(x => w.includes(x)) })
             ?? apps.find(e => words(e.id + " " + e.name).some(x => w.includes(x)))
             ?? null
     }
@@ -212,8 +220,8 @@ Item {
             width: (sep ? root.sepW : root.slot) + grow
             height: root.height
 
-            Behavior on x { NumberAnimation { duration: 110; easing.type: Easing.OutCubic } }
-            Behavior on width { NumberAnimation { duration: 110; easing.type: Easing.OutCubic } }
+            Behavior on x { GlassEase { duration: 110 } }
+            Behavior on width { GlassEase { duration: 110 } }
 
             Rectangle { // hairline between workspaces
                 visible: cell.sep
@@ -248,7 +256,7 @@ Item {
                     : Quickshell.iconPath("image-missing")
                 onStatusChanged: if (status === Image.Error && themed) themed = false
                 scale: root.scaleAt(cell.index)
-                Behavior on scale { NumberAnimation { duration: 110; easing.type: Easing.OutCubic } }
+                Behavior on scale { GlassEase { duration: 110 } }
             }
 
             Rectangle { // wants attention

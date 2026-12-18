@@ -25,16 +25,10 @@ Scope {
     readonly property real barH: Appearance.sizes.baseBarHeight
     property int replies: 0 // cards with the reply field open
 
-    PanelWindow {
+    GlassLayer {
         id: win
         visible: root.present || leaveTimer.running
         screen: Quickshell.screens.find(s => s.name === Niri.focusedMonitor?.name) ?? null
-
-        color: "transparent"
-        exclusionMode: ExclusionMode.Ignore
-        exclusiveZone: 0
-        WlrLayershell.namespace: "quickshell:glass"
-        WlrLayershell.layer: WlrLayer.Overlay
         // Keys only while a reply is being typed: niri focuses an on-demand surface as soon as it
         // maps, so a plain popup would take focus from the window being worked in.
         WlrLayershell.keyboardFocus: root.replies > 0 ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
@@ -57,7 +51,9 @@ Scope {
             height: pane.height
         }
         mask: Region { item: root.present ? paneShape : null }
-        BackgroundEffect.blurRegion: Region { item: paneShape.width > 30 ? paneShape : null; radius: 22 }
+        // Blur only while shown: on close it goes at once, not when the window is destroyed after the
+        // fade, or niri blurs an empty patch for the length of the fade (a frosted ghost).
+        BackgroundEffect.blurRegion: Region { item: root.present && paneShape.width > 30 ? paneShape : null; radius: 22 }
 
         GlassPiece {
             id: pane
@@ -70,7 +66,7 @@ Scope {
             transform: Translate { x: win.slide }
             opacity: root.present ? 1 : 0
             Behavior on opacity { NumberAnimation { duration: root.present ? 160 : 200 } }
-            Behavior on height { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
+            Behavior on height { GlassEase { duration: 160 } }
 
             Column {
                 id: list
@@ -93,7 +89,7 @@ Scope {
                         transform: Translate { x: card.enter }
                         opacity: 1 - card.enter / 60
                         Component.onCompleted: enter = 0
-                        Behavior on enter { NumberAnimation { duration: 300; easing.type: Easing.OutCubic } }
+                        Behavior on enter { GlassEase { duration: 300 } }
                         acceptedButtons: Qt.LeftButton | Qt.RightButton
                         // click: put it away (it stays in the notifications panel); right-click: dismiss it
                         onClicked: (m) => {
@@ -125,7 +121,7 @@ Scope {
                         Rectangle {
                             anchors.fill: parent
                             anchors.margins: 2
-                            radius: 16
+                            radius: 14 // the pane's 22 less the 8 it sits in (6 + 2): concentric
                             color: Qt.rgba(1, 1, 1, card.containsMouse ? 0.10 : 0)
                             Behavior on color { ColorAnimation { duration: 110 } }
                         }
@@ -195,7 +191,7 @@ Scope {
                                     height: 22
                                     hoverEnabled: true
                                     onClicked: { card.replying = true; Notifications.cancelTimeout(card.modelData.notificationId); field.forceActiveFocus() }
-                                    Rectangle { anchors.fill: parent; radius: 10; color: Qt.rgba(1, 1, 1, replyBtn.containsMouse ? 0.26 : 0.14) }
+                                    Rectangle { anchors.fill: parent; radius: height / 2; color: Qt.rgba(1, 1, 1, replyBtn.containsMouse ? 0.26 : 0.14) }
                                     GlassText { id: replyText; anchors.centerIn: parent; font.pixelSize: 11; text: Translation.tr("Reply") }
                                 }
                                 Repeater {
@@ -207,7 +203,7 @@ Scope {
                                         height: 22
                                         hoverEnabled: true
                                         onClicked: Notifications.attemptInvokeAction(card.modelData.notificationId, act.modelData.identifier)
-                                        Rectangle { anchors.fill: parent; radius: 10; color: Qt.rgba(1, 1, 1, act.containsMouse ? 0.26 : 0.14) }
+                                        Rectangle { anchors.fill: parent; radius: height / 2; color: Qt.rgba(1, 1, 1, act.containsMouse ? 0.26 : 0.14) }
                                         GlassText { id: actText; anchors.centerIn: parent; font.pixelSize: 11; text: act.modelData.text }
                                     }
                                 }

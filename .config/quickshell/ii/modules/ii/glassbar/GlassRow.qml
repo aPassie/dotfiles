@@ -7,6 +7,7 @@ MouseArea {
     id: root
 
     property int glyph: 0               // SF Symbol code point
+    property string glyphFamily: ""     // another icon font for the glyph (default: the SF symbols)
     property string drawn: ""           // or the name of a hand-drawn icon in assets/icons/glassbar
     property string title: ""
     property string subtitle: ""
@@ -43,18 +44,22 @@ MouseArea {
     hoverEnabled: true
 
     Rectangle {
+        // inset top and bottom, so two lit rows stacked with no spacing still read as two
+        id: bg
         anchors.fill: parent
-        radius: 12
+        anchors.topMargin: 2
+        anchors.bottomMargin: 2
+        radius: height / 2 // a pill: concentric with the round icon, which sits the same distance in on every side
         color: Qt.rgba(1, 1, 1, root.selected ? 0.14 : (root.containsMouse ? 0.08 : 0))
         Behavior on color { ColorAnimation { duration: 110 } }
     }
     Rectangle {
         id: disc
-        x: 8
+        x: (bg.height - height) / 2
         anchors.verticalCenter: parent.verticalCenter
-        width: 28
-        height: 28
-        radius: 14
+        width: Math.min(28, bg.height - 10) // at least 5 clear all round, so shorter rows get a smaller disc
+        height: width
+        radius: width / 2
         color: root.selected ? "white" : Qt.rgba(1, 1, 1, 0.12)
         Text {
             visible: root.glyph > 0
@@ -62,7 +67,7 @@ MouseArea {
             text: root.glyph > 0 ? String.fromCodePoint(root.glyph) : ""
             opacity: root.glyphOpacity
             color: root.selected ? GlassBackdrop.tint : "white"
-            font.family: GlassPanels.symbols
+            font.family: root.glyphFamily || GlassPanels.symbols
             font.pixelSize: 13
         }
         Image {

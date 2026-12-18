@@ -30,39 +30,8 @@ Item {
     readonly property color warn: "#ff7a70"
     readonly property string textFont: "Outfit" // his pick for the bar (installed in ~/.local/share/fonts/outfit)
 
-    FontLoader {
-        id: sfFont
-        source: Qt.resolvedUrl("../../../assets/fonts/SF-Pro-Text-Medium.otf")
-    }
-
-    // SF Symbols, by code point (verified against the font)
-    readonly property var sf: ({
-        wifi: 0x100647, wifiSlash: 0x100648, bell: 0x1002DA, bellSlash: 0x1002DE,
-        speakerSlash: 0x1002A3, micSlash: 0x1002B3, memory: 0x100AE6, bolt: 0x1002E6,
-        sun: 0x1001AE, cloud: 0x1001C3, cloudSun: 0x1001D5, rain: 0x1001C7,
-        fog: 0x1001CB, snow: 0x1001CF, storm: 0x1001DF
-    })
-    readonly property var weatherGlyph: ({
-        clear_day: "sun", partly_cloudy_day: "cloudSun", cloud: "cloud", foggy: "fog", rainy: "rain",
-        snowing: "snow", cloudy_snowing: "snow", snowing_heavy: "snow", weather_hail: "snow", thunderstorm: "storm"
-    })
-
-    component Label: Text {
-        color: root.ink
-        font.family: root.textFont
-        font.pixelSize: 14
-        font.letterSpacing: 0.4
-        font.weight: Font.Medium
-        verticalAlignment: Text.AlignVCenter
-    }
-    component Glyph: Text { // an SF Symbol
-        property int code: 0
-        text: String.fromCodePoint(code)
-        color: root.ink
-        font.family: sfFont.name
-        font.pixelSize: 15
-        verticalAlignment: Text.AlignVCenter
-    }
+    component Label: GlassBarLabel {}
+    component Glyph: GlassBarGlyph {}
     component Drawn: Image { // one of the hand-drawn glyphs
         property string name
         source: Qt.resolvedUrl(`../../../assets/icons/glassbar/${name}.svg`)
@@ -125,7 +94,7 @@ Item {
         height: root.bandH
         fragmentShader: Qt.resolvedUrl("shaders/band.frag.qsb")
         property var source: stripImage
-        property vector4d tint: Qt.vector4d(GlassBackdrop.tint.r, GlassBackdrop.tint.g, GlassBackdrop.tint.b, GlassBackdrop.tintStrength)
+        property vector4d tint: GlassBackdrop.glassTint(GlassBackdrop.tintStrength)
         property vector2d size: Qt.vector2d(width, height)
         property real barH: root.barH
         property real radius: root.hug
@@ -224,7 +193,7 @@ Item {
     readonly property real groupTarget: Math.max(groupMinLeft,
         Math.min((width - groupWidth) / 2, width - rightFixed - (mediaFits ? mediaWant : 0) - 16 - groupWidth))
     property real baseGroupLeft: groupTarget
-    Behavior on baseGroupLeft { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
+    Behavior on baseGroupLeft { GlassEase { duration: 220 } }
     readonly property real baseAppsLeft: baseGroupLeft + monIsland.width + centerGap
 
     HoverHandler {
@@ -279,7 +248,7 @@ Item {
                 }
                 Stat {
                     value: Math.round(ResourceUsage.memoryUsedPercentage * 100) + "%"
-                    Glyph { code: root.sf.memory; height: parent.height }
+                    Glyph { code: GlassPanels.sf.memory; height: parent.height }
                 }
                 Stat {
                     tone: root.ink2
@@ -297,7 +266,7 @@ Item {
             id: appsIsland
             visible: !strip.empty
             width: strip.implicitWidth
-            Behavior on width { NumberAnimation { duration: 110; easing.type: Easing.OutCubic } }
+            Behavior on width { GlassEase { duration: 110 } }
 
             AppStrip {
                 id: strip
@@ -316,7 +285,7 @@ Item {
         y: root.barH + 4
         width: appLabel.implicitWidth + 20
         height: 24
-        radius: 9
+        radius: height / 2 // a pill, like the islands it hangs from
         color: Qt.rgba(GlassBackdrop.tint.r, GlassBackdrop.tint.g, GlassBackdrop.tint.b, 0.86)
         border.width: 1
         border.color: Qt.rgba(1, 1, 1, 0.14)
@@ -331,9 +300,18 @@ Item {
     // ── Right: media, status, weather + battery, then bare date and time ───
     Binding { target: GlassBackdrop; property: "mediaIslandHovered"; value: mediaMouse.containsMouse && mediaIsland.visible }
     Binding { target: GlassBackdrop; property: "mediaAnchorRight"; value: mediaIsland.offsetX + mediaIsland.width } // the media island's own right edge, whatever sits beside it
+    Binding { target: GlassBackdrop; property: "mediaAnchorLeft"; value: mediaIsland.offsetX }
     Binding { target: GlassPanels; property: "statusRight"; value: statusIsland.offsetX + statusIsland.width }
     Binding { target: GlassPanels; property: "anchorHovered"; value: statusMouse.containsMouse || clockMouse.containsMouse || claudeSense.hovered }
     Binding { target: GlassPanels; property: "claudeRight"; value: claudeIsland.offsetX + claudeIsland.width }
+    Binding { target: GlassPanels; property: "statusLeft"; value: statusIsland.offsetX }
+    Binding { target: GlassPanels; property: "claudeLeft"; value: claudeIsland.offsetX }
+    Binding { target: GlassPanels; property: "islandTop"; value: root.islandY }
+    Binding { target: GlassPanels; property: "islandHeight"; value: root.islandH }
+    Binding { target: GlassPanels; property: "wifiX"; value: statusIsland.offsetX + statusRow.x + statusRow.wifiX }
+    Binding { target: GlassPanels; property: "bluetoothX"; value: statusIsland.offsetX + statusRow.x + statusRow.bluetoothX }
+    Binding { target: GlassPanels; property: "phoneX"; value: statusIsland.offsetX + statusRow.x + statusRow.phoneX }
+    Binding { target: GlassPanels; property: "notificationsX"; value: statusIsland.offsetX + statusRow.x + statusRow.notificationsX }
     Row {
         id: rightRow
         anchors.right: parent.right
@@ -389,7 +367,7 @@ Item {
             id: claudeIsland
             readonly property var session: ClaudeStatus.top
             readonly property string kind: session ? ClaudeStatus.shown(session) : "idle"
-            visible: session !== null
+            visible: Config.options.bar.claudePill && session !== null
             anchors.verticalCenter: parent.verticalCenter
             width: claudeRow.implicitWidth + 22
 
@@ -444,126 +422,10 @@ Item {
                 hoverEnabled: true
                 acceptedButtons: Qt.NoButton
             }
-            Row {
+            GlassStatusIcons {
                 id: statusRow
                 anchors.centerIn: parent
                 height: parent.height
-                spacing: 13
-
-                readonly property bool online: Network.ethernet || (Network.wifiEnabled && Network.wifiStatus === "connected")
-                Glyph {
-                    height: parent.height
-                    font.pixelSize: 15
-                    code: statusRow.online ? root.sf.wifi : root.sf.wifiSlash
-                    opacity: statusRow.online ? 1 : 0.6
-                    scale: wifiSense.hovered ? 1.12 : 1
-                    Behavior on scale { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
-                    TapHandler { margin: 6; onTapped: GlassPanels.toggle("wifi") }
-                    GlassHoverSense { id: wifiSense }
-                    GlassWifiPopup { hoverTarget: wifiSense }
-                }
-                Item { // Bluetooth; while a sound device is connected, a headphone or a speaker instead
-                    id: btIcon
-                    // BlueZ names headsets and headphones "audio-headset" / "audio-headphones"; speakers and
-                    // other sound devices come through as "audio-card" (or "audio-speakers")
-                    readonly property var icons: BluetoothStatus.connectedDevices.map(d => String(d.icon ?? ""))
-                    readonly property bool phonesOn: icons.some(i => /headset|headphone/i.test(i))
-                    readonly property bool speakerOn: !phonesOn && icons.some(i => /^audio|speaker/i.test(i))
-                    readonly property bool audio: phonesOn || speakerOn
-                    width: audio ? phones.implicitWidth : 17.5
-                    height: parent.height
-                    visible: BluetoothStatus.available
-                    opacity: BluetoothStatus.enabled ? 1 : 0.4
-                    scale: btSense.hovered ? 1.12 : 1
-                    Behavior on scale { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
-                    Drawn {
-                        name: "bluetooth"
-                        visible: !btIcon.audio
-                        width: 17.5
-                        height: 17.5
-                        anchors.centerIn: parent
-                    }
-                    Glyph {
-                        id: phones
-                        visible: btIcon.audio
-                        anchors.centerIn: parent
-                        height: parent.height
-                        font.pixelSize: 14
-                        code: btIcon.phonesOn ? 0x100448 : GlassPanels.sf.speaker // SF "headphones" / speaker
-                    }
-                    TapHandler { margin: 6; onTapped: GlassPanels.toggle("bluetooth") }
-                    GlassHoverSense { id: btSense }
-                    GlassBluetoothPopup { hoverTarget: btSense }
-                }
-                Item { // the phone (PhoneLink, ~/phonelink): white when connected, dim when it can be reached over Wi-Fi
-                    id: phoneIcon
-                    visible: PhoneLink.connected || PhoneLink.wifiReady
-                    opacity: PhoneLink.connected ? 1 : 0.4
-                    width: phoneRow.implicitWidth
-                    height: parent.height
-                    scale: phoneSense.hovered ? 1.12 : 1
-                    Behavior on scale { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
-                    Row {
-                        id: phoneRow
-                        height: parent.height
-                        spacing: 3
-                        Glyph {
-                            height: parent.height
-                            font.pixelSize: 14
-                            code: 0x1007DC // SF "iphone"-style handset
-                            color: PhoneLink.call === "ringing" ? "#ffb224" : root.ink
-                        }
-                        Label {
-                            visible: PhoneLink.battery >= 0 && PhoneLink.battery < 20
-                            anchors.verticalCenter: parent.verticalCenter
-                            font.pixelSize: 11
-                            font.weight: Font.DemiBold
-                            font.letterSpacing: 0
-                            text: PhoneLink.battery + "%"
-                        }
-                    }
-                    TapHandler { margin: 6; onTapped: GlassPanels.toggle("phone") }
-                    GlassHoverSense { id: phoneSense }
-                    GlassPhonePopup { hoverTarget: phoneSense }
-                }
-                Glyph {
-                    height: parent.height
-                    visible: Audio.sink?.audio?.muted ?? false
-                    code: root.sf.speakerSlash
-                    font.pixelSize: 13
-                    color: root.warn
-                }
-                Glyph {
-                    height: parent.height
-                    visible: Audio.source?.audio?.muted ?? false
-                    code: root.sf.micSlash
-                    font.pixelSize: 12
-                    color: root.warn
-                }
-                Item {
-                    width: bell.implicitWidth
-                    height: parent.height
-                    scale: bellSense.hovered ? 1.12 : 1
-                    Behavior on scale { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
-                    TapHandler { margin: 6; onTapped: GlassPanels.toggle("notifications") }
-                    GlassHoverSense { id: bellSense }
-                    GlassNotificationsPopup { hoverTarget: bellSense }
-                    Glyph {
-                        id: bell
-                        height: parent.height
-                        font.pixelSize: 12
-                        code: Notifications.silent ? root.sf.bellSlash : root.sf.bell
-                    }
-                    Rectangle { // unread
-                        visible: Notifications.unread > 0
-                        x: bell.width - 4
-                        y: 5
-                        width: 6
-                        height: 6
-                        radius: 3
-                        color: "#ffb224"
-                    }
-                }
             }
         }
 
@@ -573,90 +435,10 @@ Item {
             width: wbRow.implicitWidth + 24
             visible: Config.options.bar.weather.enable || Battery.available
 
-            Row {
+            GlassWeatherBattery {
                 id: wbRow
                 anchors.centerIn: parent
                 height: parent.height
-                spacing: 13
-
-                MouseArea {
-                    id: weatherMouse
-                    visible: Config.options.bar.weather.enable
-                    width: weatherRow.implicitWidth
-                    height: parent.height
-                    hoverEnabled: true
-                    acceptedButtons: Qt.RightButton
-                    onPressed: Weather.getData()
-                    Row {
-                        id: weatherRow
-                        height: parent.height
-                        spacing: 6
-                        Glyph {
-                            height: parent.height
-                            code: root.sf[root.weatherGlyph[Icons.getWeatherIcon(Weather.data.wCode) ?? "cloud"] ?? "cloud"]
-                        }
-                        Label {
-                            anchors.verticalCenter: parent.verticalCenter
-                            text: (Weather.data?.temp ?? "--°").replace(/°[CF]$/, "°")
-                        }
-                    }
-                    GlassWeatherPopup { hoverTarget: weatherMouse }
-                }
-
-                MouseArea {
-                    id: battMouse
-                    visible: Battery.available
-                    width: 34
-                    height: parent.height
-                    hoverEnabled: true
-                    property bool expanded: false
-                    onClicked: expanded = !expanded
-
-                    readonly property int pct: Math.round(Battery.percentage * 100)
-                    readonly property bool low: Battery.isLow && !Battery.isCharging
-                    readonly property color level: low ? "#ff453a" : Battery.isCharging ? "#30d158" : root.ink
-                    readonly property color onLevel: low ? "#ffffff" : Battery.isCharging ? "#06260f" : GlassBackdrop.tint
-
-                    Item {
-                        id: batt
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: 31
-                        height: 15.5
-
-                        Rectangle { id: battTrack; anchors.fill: parent; radius: 5.5; color: Qt.rgba(1, 1, 1, 0.36) }
-                        Label {
-                            id: battNum
-                            anchors.centerIn: parent
-                            anchors.horizontalCenterOffset: 0.6 // letter spacing adds a gap after the last digit too
-                            font.pixelSize: 11
-                            font.letterSpacing: 1.2
-                            font.weight: Font.Bold
-                            text: battMouse.pct
-                        }
-                        Item { // the charged part, with the number recoloured where it overlaps
-                            clip: true
-                            width: batt.width * Math.min(Math.max(Battery.percentage, 0), 1)
-                            height: batt.height
-                            Rectangle { width: batt.width; height: batt.height; radius: 5.5; color: battMouse.level }
-                            Label {
-                                x: battNum.x
-                                y: battNum.y
-                                font: battNum.font
-                                color: battMouse.onLevel
-                                text: battNum.text
-                            }
-                        }
-                        Rectangle {
-                            x: batt.width + 1
-                            anchors.verticalCenter: parent.verticalCenter
-                            width: 2
-                            height: 5.5
-                            radius: 1
-                            color: Qt.rgba(1, 1, 1, 0.45)
-                        }
-                    }
-                    GlassBatteryPopup { hoverTarget: battMouse; expanded: battMouse.expanded }
-                }
             }
         }
 

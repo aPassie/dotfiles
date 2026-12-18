@@ -24,20 +24,15 @@ Scope {
         return Math.floor(s / 60).toString().padStart(2, "0") + ":" + (s % 60).toString().padStart(2, "0")
     }
 
-    PanelWindow {
+    GlassLayer {
         id: win
         visible: root.present
         screen: Quickshell.screens.find(s => s.name === Niri.focusedMonitor?.name) ?? null
-        color: "transparent"
-        exclusionMode: ExclusionMode.Ignore
-        exclusiveZone: 0
-        WlrLayershell.namespace: "quickshell:glass"
-        WlrLayershell.layer: WlrLayer.Overlay
         anchors { top: true; right: true }
         implicitWidth: card.width + 16 + 34
         implicitHeight: root.barH + card.height + 40
         mask: Region { item: card }
-        BackgroundEffect.blurRegion: Region { item: card; radius: 20 }
+        BackgroundEffect.blurRegion: Region { item: card; radius: card.radius }
 
         readonly property bool covered: {
             const w = Niri.windows.find(w => w.is_focused)
@@ -51,13 +46,14 @@ Scope {
             y: win.covered ? 8 : root.barH + 6
             width: 340
             height: root.ringing ? 120 : 60
-            radius: 20
+            // the 38 px disc and pill buttons sit 11 in from every edge: 19 + 11, concentric
+            radius: 30
             tintStrength: 0.7
-            Behavior on height { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+            Behavior on height { GlassEase { duration: 180 } }
 
             Rectangle {
                 id: disc
-                x: 14; y: 11
+                x: 11; y: 11
                 width: 38; height: 38; radius: 19
                 color: Qt.rgba(1, 1, 1, 0.14)
                 GlassText { anchors.centerIn: parent; font.pixelSize: 16; text: (PhoneLink.caller || "?").charAt(0).toUpperCase() }
@@ -80,17 +76,17 @@ Scope {
             }
             Row {
                 visible: root.ringing
-                x: 14
-                y: card.height - 52
+                x: 11
+                y: card.height - 49
                 spacing: 10
-                GlassPillButton { width: (card.width - 38) / 2; tint: "#ff3b30"; label: Translation.tr("Decline"); onClicked: PhoneLink.decline() }
-                GlassPillButton { width: (card.width - 38) / 2; tint: "#34c759"; label: Translation.tr("Answer"); onClicked: PhoneLink.answer() }
+                GlassPillButton { width: (card.width - 32) / 2; tint: "#ff3b30"; label: Translation.tr("Decline"); onClicked: PhoneLink.decline() }
+                GlassPillButton { width: (card.width - 32) / 2; tint: "#34c759"; label: Translation.tr("Answer"); onClicked: PhoneLink.answer() }
             }
             GlassPillButton {
                 id: endBtn
                 visible: root.talking
                 anchors.right: parent.right
-                anchors.rightMargin: 12
+                anchors.rightMargin: 13 // as far in as from the top and bottom: 17 + 13 = 30
                 anchors.verticalCenter: parent.verticalCenter
                 width: 96
                 height: 34

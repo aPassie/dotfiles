@@ -18,9 +18,9 @@ Item {
 
     ShaderEffect {
         anchors.fill: parent
-        fragmentShader: Qt.resolvedUrl("shaders/island.v3.frag.qsb")
+        fragmentShader: Qt.resolvedUrl("shaders/island.frag.qsb")
         property var source: root.backdrop
-        property vector4d tint: Qt.vector4d(GlassBackdrop.tint.r, GlassBackdrop.tint.g, GlassBackdrop.tint.b, GlassBackdrop.tintStrength)
+        property vector4d tint: GlassBackdrop.glassTint(GlassBackdrop.tintStrength)
         property vector2d size: Qt.vector2d(width, height)
         property vector2d pos: Qt.vector2d(root.offsetX, root.offsetY)
         property vector2d bandSize: Qt.vector2d(root.bandWidth, root.bandHeight)

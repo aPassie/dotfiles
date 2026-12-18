@@ -164,7 +164,6 @@ GlassPanel {
         Rectangle { width: col.width - 12; x: 6; height: 1; color: Qt.rgba(1, 1, 1, 0.14) }
         Item { height: 4; width: 1 }
         GlassRow {
-            height: 34
             glyph: GlassPanels.sf.gear
             title: Translation.tr("Bluetooth settings")
             trailingGlyph: GlassPanels.sf.chevron

@@ -7,6 +7,7 @@ import qs.services
 GlassPiece {
     id: root
     property int glyph: 0
+    property url icon: ""           // an image instead of a symbol glyph
     property string title: ""
     property string subtitle: ""
     property bool on: false
@@ -37,14 +38,40 @@ GlassPiece {
         height: 38
         radius: 19
         opacity: root.usable ? 1 : 0.45
-        color: root.on ? "white" : Qt.rgba(1, 1, 1, discArea.containsMouse ? 0.3 : 0.16)
-        scale: discArea.pressed ? 0.9 : (discArea.containsMouse ? 1.06 : 1)
+        color: Qt.rgba(1, 1, 1, discArea.containsMouse ? 0.3 : 0.16)
         Behavior on color { ColorAnimation { duration: 140 } }
-        Behavior on scale { SpringAnimation { spring: 6; damping: 0.4; mass: 0.4 } }
+        // Like a drop of liquid: pressed it squashes wide and flat, let go it wobbles back.
+        transform: Scale {
+            origin.x: disc.width / 2
+            origin.y: disc.height / 2
+            xScale: discArea.pressed ? 1.12 : (discArea.containsMouse ? 1.06 : 1)
+            yScale: discArea.pressed ? 0.84 : (discArea.containsMouse ? 1.06 : 1)
+            Behavior on xScale { SpringAnimation { spring: 7; damping: 0.26; mass: 0.4 } }
+            Behavior on yScale { SpringAnimation { spring: 7; damping: 0.26; mass: 0.4 } }
+        }
+        Rectangle { // switched on, white fills the disc from the middle out, like liquid; off, it drains away
+            anchors.centerIn: parent
+            width: parent.width
+            height: parent.height
+            radius: parent.radius
+            color: "white"
+            scale: root.on ? 1 : 0
+            visible: scale > 0.01
+            Behavior on scale { SpringAnimation { spring: 5; damping: 0.5; mass: 0.5; epsilon: 0.005 } }
+        }
+        Image {
+            visible: root.icon.toString().length > 0
+            anchors.centerIn: parent
+            width: 18
+            height: 18
+            sourceSize: Qt.size(54, 54)
+            source: root.icon
+        }
         Text {
             anchors.centerIn: parent
             text: root.glyph > 0 ? String.fromCodePoint(root.glyph) : ""
             color: root.on ? "#0a84ff" : "white"
+            Behavior on color { ColorAnimation { duration: 180 } }
             font.family: GlassPanels.symbols
             font.pixelSize: 15
         }

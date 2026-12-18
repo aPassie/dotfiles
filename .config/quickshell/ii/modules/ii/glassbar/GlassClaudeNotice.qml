@@ -20,7 +20,7 @@ Scope {
     Connections {
         target: ClaudeStatus
         function onNoticeSerialChanged() {
-            if (!ClaudeStatus.notice || GlobalStates.screenLocked) return
+            if (!ClaudeStatus.notice || GlobalStates.screenLocked || !Config.options.bar.claudePill) return
             root.item = ClaudeStatus.notice
             root.present = true
             stay.restart()
@@ -30,16 +30,10 @@ Scope {
     onPresentChanged: if (!present) leave.restart()
     Timer { id: leave; interval: 260 }
 
-    PanelWindow {
+    GlassLayer {
         id: win
         visible: root.present || leave.running
         screen: Quickshell.screens.find(s => s.name === Niri.focusedMonitor?.name) ?? null
-
-        color: "transparent"
-        exclusionMode: ExclusionMode.Ignore
-        exclusiveZone: 0
-        WlrLayershell.namespace: "quickshell:glass"
-        WlrLayershell.layer: WlrLayer.Overlay
         anchors {
             top: true
             left: true
@@ -65,7 +59,9 @@ Scope {
             height: Math.max(pane.height + Math.min(pane.y + win.drop, 0), 0)
         }
         mask: Region { item: root.present ? shape : null }
-        BackgroundEffect.blurRegion: Region { item: shape.height > 30 ? shape : null; radius: 20 }
+        // Blur only while shown: on close it goes at once, not when the window is destroyed after the
+        // fade, or niri blurs an empty patch for the length of the fade (a frosted ghost).
+        BackgroundEffect.blurRegion: Region { item: root.present && shape.height > 30 ? shape : null; radius: 20 }
 
         GlassPiece {
             id: pane

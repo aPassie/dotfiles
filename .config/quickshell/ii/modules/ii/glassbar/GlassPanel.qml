@@ -8,146 +8,135 @@ import qs.services
 import qs.modules.common
 
 // A see-through glass panel that drops out of the bar: tinted, thin bright rim, with niri
-// blurring what is behind it. Used for Wi-Fi, Bluetooth and notifications.
+// blurring what is behind it. Used for Wi-Fi, Bluetooth, notifications, phone, Claude and the
+// app menu.
+//
+// It opens like liquid, out of the island it belongs to (GlassLiquid).
 Scope {
     id: root
 
     required property string name          // key in GlassPanels.open
     property real panelWidth: 300
     property real anchorRight: GlassPanels.statusRight
+    // What the panel grows out of, in screen px: by default a circle round its own icon in the
+    // status island (Wi-Fi, Bluetooth, phone, notifications), else the whole status island.
+    readonly property real iconX: ({ wifi: GlassPanels.wifiX, bluetooth: GlassPanels.bluetoothX, phone: GlassPanels.phoneX, notifications: GlassPanels.notificationsX })[name] ?? 0
+    property real sourceLeft: iconX > 0 ? iconX - GlassPanels.islandHeight / 2 : GlassPanels.statusLeft
+    property real sourceRight: iconX > 0 ? iconX + GlassPanels.islandHeight / 2 : GlassPanels.statusRight
+    // the whole island it sits in, which the liquid never draws over
+    property real islandLeft: iconX > 0 ? GlassPanels.statusLeft : sourceLeft
+    property real islandRight: iconX > 0 ? GlassPanels.statusRight : sourceRight
     required property Component body        // the panel's contents; gets `width` set
+    // Corners are concentric: the panel's corner is its rows' corner plus the padding around them,
+    // so the curves run parallel. 19 = a GlassRow's pill; a panel of smaller rows sets its own.
+    property real innerRadius: 19
+    readonly property real pad: 10
+    readonly property real cornerRadius: innerRadius + pad
 
     readonly property bool wanted: GlassPanels.open === name
     readonly property real barH: Appearance.sizes.baseBarHeight
 
-    Timer { // keep the window alive long enough to play the closing animation
-        id: unloadDelay
-        interval: 220
-    }
-    onWantedChanged: if (!wanted) unloadDelay.restart()
+    // The window lives on a moment after closing, so the panel can pour back into its island.
+    GlassLoader {
+        wanted: root.wanted
+        keepFor: 700
 
-    LazyLoader {
-        active: root.wanted || unloadDelay.running
-
-        component: PanelWindow {
+        component: GlassLayer {
             id: win
 
-            color: "transparent"
-            exclusionMode: ExclusionMode.Ignore
-            exclusiveZone: 0
-            WlrLayershell.namespace: "quickshell:glass"
-            WlrLayershell.layer: WlrLayer.Overlay
-            WlrLayershell.keyboardFocus: WlrKeyboardFocus.OnDemand
+                        WlrLayershell.keyboardFocus: WlrKeyboardFocus.OnDemand
             anchors {
                 top: true
                 left: true
                 right: true
             }
             implicitHeight: root.barH + card.height + 60
-            // Input area. It must not be the card itself: the card is scaled while it animates open,
-            // and the region would be measured at that small size and never grow back, leaving most
-            // of the panel dead to the pointer. This plain item always has the card's full size.
+
+            // ── Where the panel rests, and the island it grows out of (window px = screen px) ──
+            readonly property real targetX: Math.min(Math.max(root.anchorRight - root.panelWidth, 8), win.width - root.panelWidth - 8)
+            readonly property real targetY: root.barH + 6
+            readonly property bool hasSource: root.sourceRight - root.sourceLeft > 4
+
+            GlassLiquid {
+                id: liquid
+                shown: win.shown
+                targetX: win.targetX
+                targetY: win.targetY
+                targetW: root.panelWidth
+                targetH: card.height
+                srcX: win.hasSource ? root.sourceLeft : win.targetX + root.panelWidth - 40
+                srcW: win.hasSource ? root.sourceRight - root.sourceLeft : 40
+                srcY: GlassPanels.islandTop
+                srcH: GlassPanels.islandHeight
+                hideX: win.hasSource ? root.islandLeft : srcX
+                hideW: win.hasSource ? root.islandRight - root.islandLeft : srcW
+                cornerRadius: root.cornerRadius
+            }
+
+            // Input area: the panel at its full size while open, nothing while it pours back in.
             mask: Region { item: hitShape }
             Item {
                 id: hitShape
-                x: card.x
-                y: card.y
-                width: card.width
-                height: card.height
+                x: win.targetX
+                y: win.targetY
+                width: win.shown ? card.width : 0
+                height: win.shown ? card.height : 0
             }
 
             property bool shown: false
             Component.onCompleted: shown = Qt.binding(() => root.wanted)
 
             // Close a moment after the pointer has left both the panel and the icons above it.
-            readonly property bool held: cardHover.hovered || GlassPanels.anchorHovered || GlassPanels.pinned
-            property bool entered: false
-            onHeldChanged: {
-                if (held) { entered = true; closeTimer.stop() }
-                else if (entered) closeTimer.restart()
-            }
-            Timer {
-                id: closeTimer
-                interval: 650
-                onTriggered: if (!win.held && root.wanted) GlassPanels.close()
-            }
-            Timer { // opened and never touched
-                interval: 5000
-                running: true
-                onTriggered: if (!win.entered && !win.held && root.wanted) GlassPanels.close()
+            GlassHold {
+                held: cardHover.hovered || GlassPanels.anchorHovered || GlassPanels.pinned
+                wanted: root.wanted
+                onClose: GlassPanels.close()
             }
 
-            Item { // the area niri blurs; follows the card while it scales open
-                id: blurShape
-                x: card.x + card.width * (1 - card.scale)
-                y: card.y
-                width: card.width * card.scale
-                height: card.height * card.scale
-            }
+            // Blur only while shown: on close it goes at once, not when the window is destroyed after the
+            // close, or niri blurs an empty patch for that long (a frosted ghost).
             BackgroundEffect.blurRegion: Region {
-                item: blurShape
-                radius: 24 * card.scale
+                item: win.shown && liquid.blurShape.height > 8 ? liquid.blurShape : null
+                radius: liquid.blurRadius
             }
 
+            // The contents stay where they rest and are revealed by the growing glass: clipped to
+            // it, fading in once the panel is mostly open.
             Item {
-                id: card
-                readonly property real pad: 10
-                width: root.panelWidth
-                height: content.height + pad * 2
-                x: Math.min(Math.max(root.anchorRight - width, 8), win.width - width - 8)
-                y: root.barH + 6
-                focus: true
-                Keys.onEscapePressed: GlassPanels.close()
+                id: reveal
+                x: liquid.shapeX
+                y: liquid.gy
+                width: liquid.shapeW
+                height: liquid.gh
+                clip: liquid.moving
 
-                transformOrigin: Item.TopRight
-                scale: 0.55
-                opacity: 0
-                states: State {
-                    name: "shown"
-                    when: win.shown
-                    PropertyChanges { card.scale: 1; card.opacity: 1 }
-                }
-                transitions: [
-                    Transition {
-                        to: "shown"
-                        SpringAnimation { property: "scale"; spring: 5.2; damping: 0.36; mass: 0.55; epsilon: 0.002 }
-                        NumberAnimation { property: "opacity"; duration: 130; easing.type: Easing.OutCubic }
-                    },
-                    Transition {
-                        from: "shown"
-                        NumberAnimation { properties: "scale,opacity"; duration: 170; easing.type: Easing.InCubic }
-                    }
-                ]
-                Behavior on height { SpringAnimation { spring: 5; damping: 0.5; mass: 0.6 } }
-
-                // Pointer tracking for "is the pointer on this panel". It sits on top of everything in
-                // the card, because rows and buttons underneath would otherwise swallow the hover and
-                // the panel would think the pointer had left. It does not block clicks or row hover.
                 Item {
-                    anchors.fill: parent
-                    z: 1000
-                    HoverHandler { id: cardHover }
-                }
+                    id: card
+                    readonly property real pad: root.pad
+                    x: win.targetX - reveal.x
+                    y: win.targetY - reveal.y
+                    width: root.panelWidth
+                    height: content.height + pad * 2
+                    opacity: win.shown ? liquid.contentAlpha : Math.min(liquid.contentAlpha, 0.6)
+                    focus: true
+                    Keys.onEscapePressed: GlassPanels.close()
 
-                ShaderEffect {
-                    readonly property real m: 34
-                    x: -m
-                    y: -m
-                    width: card.width + m * 2
-                    height: card.height + m * 2
-                    fragmentShader: Qt.resolvedUrl("shaders/pane.v5.frag.qsb")
-                    property vector4d tint: Qt.vector4d(GlassBackdrop.tint.r, GlassBackdrop.tint.g, GlassBackdrop.tint.b, 0.66)
-                    property vector2d size: Qt.vector2d(width, height)
-                    property real margin: m
-                    property real radius: 24
-                }
+                    // Pointer tracking for "is the pointer on this panel". It sits on top of everything in
+                    // the card, because rows and buttons underneath would otherwise swallow the hover and
+                    // the panel would think the pointer had left. It does not block clicks or row hover.
+                    Item {
+                        anchors.fill: parent
+                        z: 1000
+                        HoverHandler { id: cardHover }
+                    }
 
-                Loader {
-                    id: content
-                    x: card.pad
-                    y: card.pad
-                    width: card.width - card.pad * 2
-                    sourceComponent: root.body
+                    Loader {
+                        id: content
+                        x: card.pad
+                        y: card.pad + (1 - liquid.contentAlpha) * -6
+                        width: card.width - card.pad * 2
+                        sourceComponent: root.body
+                    }
                 }
             }
         }

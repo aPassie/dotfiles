@@ -23,8 +23,17 @@ Singleton {
     readonly property var transfers: st.transfers || []
     readonly property bool wifiReady: st.wifiReady === true         // can join the phone's Wi-Fi link
     readonly property bool looking: st.wifiJoin === "looking"        // a Connect tap is searching
-    function connectWifi() { Quickshell.execDetached([bin, "wifi"]) }
-    readonly property string link: st.via === "wi-fi" ? "Wi-Fi Direct" : fastOpen ? "Bluetooth + Wi-Fi Direct" : "Bluetooth"
+    function connectWifi() { Quickshell.execDetached([bin, "connect"]) }
+    function disconnect() { Quickshell.execDetached([bin, "disconnect"]) }
+    // pairing: the daemon shows a QR code for Kith to scan, and six digits if the phone asks for them
+    readonly property var pairing: st.pairing || null
+    readonly property bool pairingActive: pairing !== null
+    readonly property string pairQr: pairing ? "file://" + pairing.qr + "?" + pairing.rev : ""
+    readonly property string pairDigits: pairing ? (pairing.digits || "") : ""
+    readonly property int pairUntil: pairing ? (pairing.until || 0) : 0
+    function pair() { Quickshell.execDetached([bin, "pair", "start"]) }
+    function cancelPair() { Quickshell.execDetached([bin, "pair", "cancel"]) }
+    readonly property string link: "Wi-Fi Direct"
 
     readonly property string bin: Quickshell.env("HOME") + "/.local/bin/phonelink"
 

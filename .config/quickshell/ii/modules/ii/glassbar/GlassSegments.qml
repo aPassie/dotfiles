@@ -20,7 +20,7 @@ Item {
         y: 2
         width: parent.width - 8
         height: 30
-        radius: 12
+        radius: height / 2 // a pill; the segments inside are pills 2 px in: 13 + 2
         color: Qt.rgba(1, 1, 1, 0.1)
         Row {
             anchors.fill: parent
@@ -38,7 +38,7 @@ Item {
                     onClicked: root.picked(modelData.value)
                     Rectangle {
                         anchors.fill: parent
-                        radius: 10
+                        radius: height / 2
                         color: seg.on ? "white" : Qt.rgba(1, 1, 1, seg.containsMouse ? 0.12 : 0)
                         Behavior on color { ColorAnimation { duration: 110 } }
                     }

@@ -13,6 +13,6 @@ Item {
         height: parent.height
         radius: 3
         color: root.fill
-        Behavior on width { NumberAnimation { duration: 300; easing.type: Easing.OutCubic } }
+        Behavior on width { GlassEase { duration: 300 } }
     }
 }

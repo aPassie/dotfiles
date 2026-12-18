@@ -18,8 +18,11 @@ MouseArea {
     onClicked: chosen()
 
     Rectangle {
+        // inset, so the lit row and a hovered neighbour don't run together
         anchors.fill: parent
-        radius: 10
+        anchors.topMargin: 1
+        anchors.bottomMargin: 1
+        radius: height / 2 // a pill; the menu's corner is this plus its padding (GlassPanel.innerRadius)
         color: Qt.rgba(1, 1, 1, root.selected ? 0.14 : (root.containsMouse && root.enabled ? 0.1 : 0))
         Behavior on color { ColorAnimation { duration: 110 } }
     }

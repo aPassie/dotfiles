@@ -23,20 +23,15 @@ Scope {
     }
     Timer { id: linger; interval: 2500; onTriggered: root.showing = false }
 
-    PanelWindow {
+    GlassLayer {
         id: win
         visible: root.showing && GlassPanels.open !== "phone" && !GlobalStates.screenLocked
         screen: Quickshell.screens.find(s => s.name === Niri.focusedMonitor?.name) ?? null
-        color: "transparent"
-        exclusionMode: ExclusionMode.Ignore
-        exclusiveZone: 0
-        WlrLayershell.namespace: "quickshell:glass"
-        WlrLayershell.layer: WlrLayer.Overlay
         anchors { top: true; right: true }
         implicitWidth: card.width + 16 + 34
         implicitHeight: root.barH + card.height + 40
         mask: Region { item: card }
-        BackgroundEffect.blurRegion: Region { item: card; radius: 20 }
+        BackgroundEffect.blurRegion: Region { item: card; radius: card.radius }
 
         GlassPiece {
             id: card
@@ -44,14 +39,14 @@ Scope {
             y: root.barH + 6
             width: 340
             height: 64
-            radius: 20
+            radius: height / 2 // the 38 px disc sits 13 in from every edge: 19 + 13, concentric
             tintStrength: 0.7
             readonly property var t: root.t ?? ({})
             readonly property bool done: t.status === "done"
 
             Rectangle {
                 id: disc
-                x: 14; y: 13
+                x: 13; y: 13
                 width: 38; height: 38; radius: 19
                 color: Qt.rgba(1, 1, 1, 0.14)
                 Text { anchors.centerIn: parent; color: "white"; font.family: GlassPanels.symbols; font.pixelSize: 15; text: String.fromCodePoint(GlassPanels.sf.phone) }

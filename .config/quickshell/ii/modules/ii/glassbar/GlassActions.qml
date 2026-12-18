@@ -14,7 +14,7 @@ Item {
     height: open ? 34 : 0
     visible: height > 0
     clip: true
-    Behavior on height { NumberAnimation { duration: 130; easing.type: Easing.OutCubic } }
+    Behavior on height { GlassEase { duration: 130 } }
 
     Row {
         x: root.inset

@@ -224,6 +224,7 @@ Singleton {
             }
 
             property JsonObject bar: JsonObject {
+                property bool claudePill: true // the Claude session pill in the glass bar
                 property JsonObject autoHide: JsonObject {
                     property bool enable: false
                     property int hoverRegionWidth: 2
@@ -269,10 +270,10 @@ Singleton {
                 }
                 property JsonObject weather: JsonObject {
                     property bool enable: false
-                    property bool enableGPS: true // gps based location
-                    property string city: "" // When 'enableGPS' is false
                     property bool useUSCS: false // Instead of metric (SI) units
-                    property int fetchInterval: 10 // minutes
+                    property string place: ""    // name shown in the pop-up
+                    property real latitude: 0    // where the weather is for (no GPS on this laptop)
+                    property real longitude: 0
                 }
                 property JsonObject indicators: JsonObject {
                     property JsonObject notifications: JsonObject {

@@ -92,7 +92,7 @@ GlassPanel {
 
                         Rectangle {
                             anchors.fill: parent
-                            radius: 14
+                            radius: 19 // the panel's corner less its padding: concentric
                             color: Qt.rgba(1, 1, 1, card.containsMouse ? 0.14 : 0.10)
                         }
                         IconImage {
@@ -177,7 +177,7 @@ GlassPanel {
                                         width: actText.implicitWidth + 20
                                         height: 22
                                         onClicked: Notifications.attemptInvokeAction(card.modelData.notificationId, act.modelData.identifier)
-                                        Rectangle { anchors.fill: parent; radius: 10; color: Qt.rgba(1, 1, 1, 0.14) }
+                                        Rectangle { anchors.fill: parent; radius: height / 2; color: Qt.rgba(1, 1, 1, 0.14) }
                                         GlassText { id: actText; anchors.centerIn: parent; font.pixelSize: 11; text: act.modelData.text }
                                     }
                                 }
@@ -207,7 +207,7 @@ GlassPanel {
                 width: clearText.implicitWidth + 22
                 height: 22
                 onClicked: Notifications.discardAllNotifications()
-                Rectangle { anchors.fill: parent; radius: 10; color: Qt.rgba(1, 1, 1, 0.14) }
+                Rectangle { anchors.fill: parent; radius: height / 2; color: Qt.rgba(1, 1, 1, 0.14) }
                 GlassText { id: clearText; anchors.centerIn: parent; font.pixelSize: 11; text: Translation.tr("Clear all") }
             }
         }

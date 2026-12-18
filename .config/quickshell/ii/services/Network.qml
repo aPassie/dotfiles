@@ -44,10 +44,25 @@ Singleton {
         running: root.rawWifiStatus === "connected"
         onTriggered: getNetworks.running = true
     }
-    property var savedSsids: [] // Wi-Fi networks this machine has a saved profile for
-    // SSID -> its saved profiles' UUIDs, most recently used first. Profiles are matched by the SSID
-    // inside them (their names can differ) and used by UUID (names can repeat).
-    property var savedProfiles: ({})
+    // Every saved Wi-Fi profile: { ssid, uuid, ts, iface }, most recently used first.
+    property var savedAll: []
+    property var wifiDevices: [] // this machine's Wi-Fi cards, by name (wlo1; Kith's plink0)
+    // A profile tied to a card that no longer exists can't be started. Profiles saved under iwd were
+    // tied to "wlan0", the card has been "wlo1" since the switch to wpa_supplicant. Offering
+    // them made every such network fail with "Couldn't connect" and never ask for a password.
+    function usable(p): bool {
+        return p.iface.length === 0 || root.wifiDevices.length === 0 || root.wifiDevices.includes(p.iface);
+    }
+    function bySsid(list): var {
+        const map = {};
+        for (const p of list) (map[p.ssid] = map[p.ssid] ?? []).push(p.uuid);
+        return map;
+    }
+    // SSID -> UUIDs of the profiles that can be used, most recently used first. Profiles are matched
+    // by the SSID inside them (their names can differ) and used by UUID (names can repeat).
+    readonly property var savedProfiles: bySsid(savedAll.filter(p => usable(p)))
+    readonly property var allProfiles: bySsid(savedAll) // Forget removes the unusable ones too
+    readonly property var savedSsids: Object.keys(savedProfiles) // networks this machine can rejoin
     property string savedUuidKey: ""
     function profileFor(ssid: string): string {
         return root.savedProfiles[ssid]?.[0] ?? "";
@@ -60,7 +75,7 @@ Singleton {
         quietRescanProc.running = true;
     }
     function forgetWifiNetwork(ssid: string): void {
-        const uuids = root.savedProfiles[ssid] ?? [];
+        const uuids = root.allProfiles[ssid] ?? [];
         if (uuids.length > 0) forgetProc.exec(["nmcli", "connection", "delete", ...uuids]);
     }
 
@@ -102,7 +117,9 @@ Singleton {
 
     // The Wi-Fi profile in use before an attempt; if the attempt fails, go back to it.
     // -w bounds each attempt (nmcli would otherwise wait 90 s on a network that is out of range).
-    readonly property string prevScript: 'PREV=$(nmcli -t -f UUID,TYPE connection show --active | awk -F: \'$2=="802-11-wireless"{print $1; exit}\'); '
+    readonly property string prevScript: 'PREV=$(nmcli -t -f UUID,TYPE connection show --active | awk -F: \'$2=="802-11-wireless"{print $1; exit}\'); ' +
+        // the Wi-Fi card to use (not Kith's plink0); it used to be a fixed "wlan0", which no longer exists
+        'DEV=$(nmcli -t -f DEVICE,TYPE device | awk -F: \'$2=="wifi" && $1 !~ /^plink/ {print $1; exit}\'); '
     readonly property string fallbackScript: 'rc=$?; if [ $rc -ne 0 ] && [ -n "$PREV" ] && [ "$PREV" != "$UUID" ]; then nmcli -w 30 connection up uuid "$PREV" >/dev/null 2>&1; fi; exit $rc'
 
     function connectToWifiNetwork(accessPoint: WifiAccessPoint): void {
@@ -120,7 +137,7 @@ Singleton {
         connectProc.exec({
             "environment": { "SSID": accessPoint.ssid, "UUID": uuid, "LANG": "C", "LC_ALL": "C" },
             "command": ["bash", "-c", root.prevScript +
-                'if [ -n "$UUID" ]; then nmcli -w 45 connection up uuid "$UUID"; else nmcli -w 45 device wifi connect "$SSID"; fi; ' + root.fallbackScript]
+                'if [ -n "$UUID" ]; then nmcli -w 45 connection up uuid "$UUID"; else nmcli -w 45 device wifi connect "$SSID" ${DEV:+ifname "$DEV"}; fi; ' + root.fallbackScript]
         })
     }
 
@@ -139,7 +156,7 @@ Singleton {
                 // no profile, or one that cannot hold a password (saved as an open network): start a new one
                 'else [ -n "$UUID" ] && nmcli connection delete uuid "$UUID" >/dev/null 2>&1; UUID=""; ' +
                 // a failed first join leaves a profile with the wrong password behind: remove it
-                'nmcli -w 45 device wifi connect "$SSID" password "$PASSWORD" || { rc=$?; nmcli connection delete id "$SSID" >/dev/null 2>&1; (exit $rc); }; fi; ' +
+                'nmcli -w 45 device wifi connect "$SSID" ${DEV:+ifname "$DEV"} password "$PASSWORD" || { rc=$?; nmcli connection delete id "$SSID" >/dev/null 2>&1; (exit $rc); }; fi; ' +
                 root.fallbackScript]
         })
     }
@@ -197,8 +214,8 @@ Singleton {
                 const key = uuids.join(" ")
                 if (key === root.savedUuidKey) return // runs on every NetworkManager event: only look inside when profiles change
                 root.savedUuidKey = key
-                if (uuids.length === 0) { root.savedProfiles = {}; root.savedSsids = []; return }
-                savedDetailProc.exec(["nmcli", "-g", "802-11-wireless.ssid,connection.uuid,connection.timestamp", "connection", "show", ...uuids])
+                if (uuids.length === 0) { root.savedAll = []; return }
+                savedDetailProc.exec(["nmcli", "-g", "802-11-wireless.ssid,connection.uuid,connection.timestamp,connection.interface-name", "connection", "show", ...uuids])
             }
         }
     }
@@ -207,14 +224,10 @@ Singleton {
         environment: ({ LANG: "C", LC_ALL: "C" })
         stdout: StdioCollector {
             onStreamFinished: {
-                // one block per profile: ssid, uuid, timestamp, then a blank line
-                const found = text.split("\n\n").map(b => b.split("\n")).filter(b => b.length >= 3 && b[1].length > 0)
-                    .map(b => ({ ssid: b[0], uuid: b[1], ts: parseInt(b[2]) || 0 }))
+                // one block per profile: ssid, uuid, timestamp, interface (often empty), then a blank line
+                root.savedAll = text.split("\n\n").map(b => b.split("\n")).filter(b => b.length >= 3 && b[1].length > 0)
+                    .map(b => ({ ssid: b[0], uuid: b[1], ts: parseInt(b[2]) || 0, iface: b[3] ?? "" }))
                     .sort((a, b) => b.ts - a.ts)
-                const map = {}
-                for (const p of found) (map[p.ssid] = map[p.ssid] ?? []).push(p.uuid)
-                root.savedProfiles = map
-                root.savedSsids = Object.keys(map)
             }
         }
     }
@@ -313,7 +326,7 @@ Singleton {
     Process {
         id: updateConnectionType
         property string buffer
-        command: ["sh", "-c", "nmcli -t -f TYPE,STATE d status && nmcli -t -f CONNECTIVITY g"]
+        command: ["sh", "-c", "nmcli -t -f DEVICE,TYPE,STATE d status && nmcli -t -f CONNECTIVITY g"]
         running: true
         function startCheck() {
             buffer = "";
@@ -329,32 +342,31 @@ Singleton {
             const connectivity = lines.pop() // none, limited, full
             let hasEthernet = false;
             let hasWifi = false;
-            let wifiStatus = "disconnected";
+            let wifiStatus = "";
+            const wifiDevs = [];
+            // Several Wi-Fi devices can exist (Kith's plink0 next to wlo1), so the best state wins.
+            const rank = { disabled: 0, disconnected: 1, connecting: 2, limited: 3, connected: 4 };
             lines.forEach(line => {
-                if (line.includes("ethernet") && line.includes("connected"))
+                const [dev, type, state] = line.split(":");
+                if (type === "ethernet" && state === "connected")
                     hasEthernet = true;
-                else if (line.includes("wifi:")) {
-                    if (line.includes("disconnected")) {
-                        wifiStatus = "disconnected"
-                    }
-                    else if (line.includes("connected")) {
+                else if (type === "wifi") {
+                    wifiDevs.push(dev);
+                    let s = "disconnected";
+                    if (state.startsWith("connected"))
+                        s = connectivity === "limited" ? "limited" : "connected";
+                    else if (state.startsWith("connecting"))
+                        s = "connecting";
+                    else if (state === "unavailable")
+                        s = "disabled";
+                    if (!wifiStatus || rank[s] > rank[wifiStatus])
+                        wifiStatus = s;
+                    if (s === "connected")
                         hasWifi = true;
-                        wifiStatus = "connected"
-
-                        if (connectivity === "limited") {
-                            hasWifi = false;
-                            wifiStatus = "limited"
-                        }
-                    }
-                    else if (line.includes("connecting")) {
-                        wifiStatus = "connecting"
-                    }
-                    else if (line.includes("unavailable")) {
-                        wifiStatus = "disabled"
-                    }
                 }
             });
-            root.rawWifiStatus = wifiStatus;
+            root.rawWifiStatus = wifiStatus || "disconnected";
+            if (wifiDevs.join() !== root.wifiDevices.join()) root.wifiDevices = wifiDevs;
             root.ethernet = hasEthernet;
             root.rawWifi = hasWifi;
         }

@@ -84,18 +84,12 @@ Scope {
     LazyLoader {
         active: root.open // closes at once: no fade, so no blurred patch is left behind for a moment
 
-        component: PanelWindow {
+        component: GlassLayer {
             id: win
             screen: Quickshell.screens.find(s => s.name === Niri.focusedMonitor?.name) ?? null
-
-            color: "transparent"
-            exclusionMode: ExclusionMode.Ignore
-            exclusiveZone: 0
-            WlrLayershell.namespace: "quickshell:glass"
-            WlrLayershell.layer: WlrLayer.Overlay
             WlrLayershell.keyboardFocus: root.open ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
             anchors { top: true; bottom: true; left: true; right: true }
-            BackgroundEffect.blurRegion: Region { item: root.open ? frame : null; radius: 22 }
+            BackgroundEffect.blurRegion: Region { item: root.open ? frame : null; radius: frame.radius }
 
             readonly property real maxW: win.width * 0.72
             readonly property real maxH: win.height * 0.74
@@ -134,14 +128,14 @@ Scope {
                 width: Math.round(wantW) + pad * 2
                 height: Math.round(wantH) + pad * 2 + 34
                 anchors.centerIn: parent
-                radius: 22
+                radius: 24 // the preview's 14 + the 10 it sits in: concentric
                 tintStrength: 0.66
                 // quick pop-in on open only
                 opacity: 0
                 scale: 0.96
                 Component.onCompleted: { opacity = 1; scale = 1 }
-                Behavior on opacity { NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
-                Behavior on scale { NumberAnimation { duration: 110; easing.type: Easing.OutCubic } }
+                Behavior on opacity { GlassEase { duration: 90 } }
+                Behavior on scale { GlassEase { duration: 110 } }
 
                 MouseArea { anchors.fill: parent; acceptedButtons: Qt.AllButtons } // clicks on the preview don't close it
 

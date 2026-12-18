@@ -47,15 +47,27 @@ External only). Some files in `config.d` are owned by root on the original machi
 Started by niri: `qs -c ii --no-duplicate`. Entry is `shell.qml`, which loads
 `panelFamilies/IllogicalImpulseFamily.qml`; that file lists every window the shell creates.
 
-- `modules/ii/glassbar/GlassBar.qml`, `GlassBarContent.qml`: the bar and all its islands.
-- `GlassIsland.qml` + `shaders/island.v3.frag.qsb`: one island. It refracts a cached strip of
+- `modules/ii/glassbar/GlassBar.qml`, `GlassBarContent.qml`: the bar and its islands. The
+  status icons are `GlassStatusIcons.qml`, weather + battery `GlassWeatherBattery.qml`; bar text
+  is `GlassBarLabel` / `GlassBarGlyph` (SF Symbols, all named in `GlassPanels.sf`).
+- `GlassIsland.qml` + `shaders/island.frag`: one island. It refracts a cached strip of
   the wallpaper; nothing live is captured.
 - `AppStrip.qml`: the app island (open apps per workspace, tray-only apps as a last group,
   magnification, right-click menu through `GlassAppMenu.qml`).
 - `GlassPanel.qml`: frame for drop-down panels. `services/GlassPanels.qml` holds which panel is
   open and the IPC handlers used for testing.
 - `GlassControlCentre.qml`, `GlassControlDetails.qml`: Control Centre and its detail pages,
-  including the Power page (lock, sleep, restart, shut down).
+  including the Power page (lock, sleep, restart, shut down). Its day column is
+  `GlassCalendar` / `GlassTodo` / `GlassFocusTimer`.
+- Shared building blocks, use these rather than copying:
+  - `GlassLayer`: the transparent overlay window every panel sits in.
+  - `GlassLoader`: keeps a window alive `keepFor` ms after closing, so its close animation plays.
+  - `GlassHold`: closes a panel once the pointer has left it and what opened it.
+  - `GlassPiece`: one pane of glass.
+  - `GlassRectSpring` (with `motion.js`): the hand-stepped springs that `GlassLiquid` (panels
+    pouring out of the bar) and `GlassMorph` (a tile stretching into its settings) are built on.
+  - `GlassEase`: the standard short ease.
+  - `GlassBackdrop.glassTint()`: the tint as the shaders take it.
 - `GlassLauncherPanel.qml`: app launcher and clipboard picker.
 - `services/ClaudeStatus.qml` + `GlassClaudePanel.qml` + `GlassClaudeNotice.qml`: the Claude
   island. Claude Code hooks run `~/.local/bin/claude-status-hook`, which writes one JSON file
@@ -66,9 +78,11 @@ Started by niri: `qs -c ii --no-duplicate`. Entry is `shell.qml`, which loads
 - `modules/ii/lock/`: the shell's own lock surface (old Material look). Daily locking uses
   hyprlock.
 
-Shaders are compiled with `/usr/lib/qt6/bin/qsb --qt6 -o x.frag.qsb x.frag`. Qt caches
-compiled shaders by file name, so after recompiling give the `.qsb` a new name
-(`island.v3` → `island.v4`) and update the reference.
+Shaders live in `modules/ii/glassbar/shaders/`. The glass look (rounded-rect distance,
+liquid join, body, rim and shadow) is shared code in `glass.glsl`, which `pane`, `liquid` and
+`group` `#include`. Rebuild all with `shaders/build.sh`. A running shell keeps a shader it has
+already loaded by file name, so restart the shell to see a rebuilt one (or load it under a
+new name to compare).
 
 ### Dolphin (`.config/dolphin-macos/`)
 `~/.local/bin/dolphin-macos` sets `XDG_CONFIG_HOME` to this folder so Dolphin's theme cannot

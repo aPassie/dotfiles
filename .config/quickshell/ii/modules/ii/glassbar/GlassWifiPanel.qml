@@ -80,7 +80,8 @@ GlassPanel {
 
         GlassRow {
             visible: Network.ethernet
-            glyph: GlassPanels.sf.laptop
+            glyph: 0xE839 // Windows' Ethernet glyph, as in the bar
+            glyphFamily: "Segoe Fluent Icons"
             title: Translation.tr("Ethernet")
             subtitle: Translation.tr("Connected")
             selected: true
@@ -208,7 +209,7 @@ GlassPanel {
                         y: 2
                         width: parent.width - 46 - 44
                         height: 30
-                        radius: 10
+                        radius: height / 2 // a pill, matching the round connect button beside it
                         color: Qt.rgba(1, 1, 1, 0.12)
                         border.width: 1
                         border.color: pass.activeFocus ? Qt.rgba(1, 1, 1, 0.55) : Qt.rgba(1, 1, 1, 0.25)
@@ -318,7 +319,6 @@ GlassPanel {
         }
 
         GlassRow {
-            height: 34
             glyph: GlassPanels.sf.gear
             title: Translation.tr("Network settings")
             trailingGlyph: GlassPanels.sf.chevron

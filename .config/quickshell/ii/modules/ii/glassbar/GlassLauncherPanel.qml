@@ -7,30 +7,21 @@ import Quickshell.Widgets
 import qs
 import qs.services
 import qs.modules.common
+import "motion.js" as Motion
 
 // Spotlight-style launcher: a glass pill in the upper middle of the screen, four mode
 // buttons that spring out beside it (Tab), and results in a second pane below.
 Scope {
     id: root
 
-    Timer { id: unload; interval: 200 }
-    Connections {
-        target: GlassLauncher
-        function onOpenChanged() { if (!GlassLauncher.open) unload.restart() }
-    }
+    // The window lives on a moment after closing, so the close can play.
+    GlassLoader {
+        wanted: GlassLauncher.open
+        keepFor: 300
 
-    LazyLoader {
-        active: GlassLauncher.open || unload.running
-
-        component: PanelWindow {
+        component: GlassLayer {
             id: win
             screen: Quickshell.screens.find(s => s.name === Niri.focusedMonitor?.name) ?? null
-
-            color: "transparent"
-            exclusionMode: ExclusionMode.Ignore
-            exclusiveZone: 0
-            WlrLayershell.namespace: "quickshell:glass"
-            WlrLayershell.layer: WlrLayer.Overlay
             WlrLayershell.keyboardFocus: GlassLauncher.open ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
             anchors { top: true; bottom: true; left: true; right: true }
 
@@ -39,6 +30,15 @@ Scope {
             readonly property real beadGap: 10
             readonly property real shortW: fullW - 4 * (beadD + beadGap)
             readonly property var results: GlassLauncher.results
+            // Liquid: the pill opens as a drop that stretches out, the mode beads bud off its end
+            // and the results pour out under it, all drawn as one surface (shaders/group.frag).
+            readonly property real liquidity: 0.6
+            readonly property real neckWidth: Motion.neckWidth(liquidity)
+            readonly property real hiddenX: shortW - beadD // where a bead waits, inside the pill's end
+            property bool grown: false // flips right after the window appears, so the pill grows from a drop
+            property bool opening: true // the pill stays centred while it stretches out, then sits left as usual
+            Timer { interval: 1; running: true; onTriggered: win.grown = true }
+            function smooth(a, b, x) { return Motion.smooth(a, b, x) }
             property int selected: 0
             onResultsChanged: selected = Math.min(selected, Math.max(results.length - 1, 0))
             Connections {
@@ -48,13 +48,15 @@ Scope {
                 function onOpenChanged() { if (GlassLauncher.open) { input.text = ""; input.forceActiveFocus() } }
             }
 
+            // Blur only while shown: on close it goes at once, not when the window is destroyed after the
+            // fade, or niri blurs an empty patch for the length of the fade (a frosted ghost).
             BackgroundEffect.blurRegion: Region {
-                Region { item: pill; radius: 29 }
-                Region { item: GlassLauncher.rail ? bead0 : null; radius: 29 }
-                Region { item: GlassLauncher.rail ? bead1 : null; radius: 29 }
-                Region { item: GlassLauncher.rail ? bead2 : null; radius: 29 }
-                Region { item: GlassLauncher.rail ? bead3 : null; radius: 29 }
-                Region { item: pane.visible ? pane : null; radius: 26 }
+                Region { item: GlassLauncher.open ? pill : null; radius: 29 }
+                Region { item: GlassLauncher.open && bead0.settled ? bead0 : null; radius: 29 }
+                Region { item: GlassLauncher.open && bead1.settled ? bead1 : null; radius: 29 }
+                Region { item: GlassLauncher.open && bead2.settled ? bead2 : null; radius: 29 }
+                Region { item: GlassLauncher.open && bead3.settled ? bead3 : null; radius: 29 }
+                Region { item: GlassLauncher.open && pane.visible ? pane : null; radius: 26 }
             }
 
             MouseArea { // click anywhere else to close
@@ -70,20 +72,51 @@ Scope {
                 width: win.fullW
                 height: pill.height + 8 + pane.height
                 opacity: GlassLauncher.open ? 1 : 0
-                scale: GlassLauncher.open ? 1 : 0.96
-                transformOrigin: Item.Top
-                Behavior on opacity { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
-                Behavior on scale { SpringAnimation { spring: 5.5; damping: 0.42; mass: 0.5 } }
+                Behavior on opacity { NumberAnimation { duration: GlassLauncher.open ? 120 : 220; easing.type: Easing.OutCubic } }
 
                 MouseArea { anchors.fill: parent } // clicks inside don't close
+
+                ShaderEffect { // the glass of the pill, the beads in motion and the results, as one liquid
+                    readonly property real m: 16
+                    x: -m
+                    y: -m
+                    width: stack.width + m * 2
+                    height: stack.height + m * 2
+                    fragmentShader: Qt.resolvedUrl("shaders/group.frag.qsb")
+                    property vector4d tint: GlassBackdrop.glassTint(0.66)
+                    property vector2d size: Qt.vector2d(width, height)
+                    property vector2d origin: Qt.vector2d(x, y)
+                    property real margin: m
+                    property vector4d r0: Qt.vector4d(pill.x, pill.y, pill.width, pill.height)
+                    property vector4d r1: Qt.vector4d(bead0.x + (win.beadD - bead0.dropD) / 2, bead0.y + (win.beadD - bead0.dropD) / 2, bead0.dropD, bead0.dropD)
+                    property vector4d r2: Qt.vector4d(bead1.x + (win.beadD - bead1.dropD) / 2, bead1.y + (win.beadD - bead1.dropD) / 2, bead1.dropD, bead1.dropD)
+                    property vector4d r3: Qt.vector4d(bead2.x + (win.beadD - bead2.dropD) / 2, bead2.y + (win.beadD - bead2.dropD) / 2, bead2.dropD, bead2.dropD)
+                    property vector4d r4: Qt.vector4d(bead3.x + (win.beadD - bead3.dropD) / 2, bead3.y + (win.beadD - bead3.dropD) / 2, bead3.dropD, bead3.dropD)
+                    property vector4d r5: Qt.vector4d(pane.x, pane.y, pane.width, pane.height)
+                    property vector4d r6: Qt.vector4d(0, 0, 0, 0)
+                    property vector4d r7: Qt.vector4d(0, 0, 0, 0)
+                    property vector4d ra0: Qt.vector4d(29, 29, 29, 29)
+                    property vector4d ra1: Qt.vector4d(29, 26, 0, 0)
+                    property vector4d kk0: Qt.vector4d(0, bead0.pull, bead1.pull, bead2.pull)
+                    property vector4d kk1: Qt.vector4d(bead3.pull, pane.pull, 0, 0)
+                    property vector4d al0: Qt.vector4d(1, bead0.liquid, bead1.liquid, bead2.liquid)
+                    property vector4d al1: Qt.vector4d(bead3.liquid, pane.visible && pane.height > 0.5 ? 1 : 0, 0, 0)
+                }
 
                 // ── Search pill ────────────────────────────────────────────
                 GlassPiece {
                     id: pill
-                    width: GlassLauncher.rail ? win.shortW : win.fullW
+                    // opens as a drop in the middle that stretches out into the pill
+                    width: !GlassLauncher.open || !win.grown ? win.beadD : (GlassLauncher.rail ? win.shortW : win.fullW)
+                    x: win.opening ? (win.fullW - width) / 2 : 0
+                    onWidthChanged: if (win.grown && width >= restW - 0.5) win.opening = false
                     height: 58
                     radius: 29
                     tintStrength: 0.66
+                    glass: false
+                    clip: true
+                    readonly property real restW: GlassLauncher.rail ? win.shortW : win.fullW
+                    opacity: win.opening || !GlassLauncher.open ? win.smooth(0.55, 0.95, (width - win.beadD) / Math.max(win.fullW - win.beadD, 1)) : 1
                     Behavior on width { SpringAnimation { spring: 5.2; damping: 0.36; mass: 0.5 } }
 
                     Image {
@@ -170,18 +203,27 @@ Scope {
                     property int index: 0
                     readonly property string modeName: GlassLauncher.modes[index]
                     readonly property bool on: GlassLauncher.mode === modeName
-                    x: win.shortW + win.beadGap + index * (win.beadD + win.beadGap)
+                    // Buds off the end of the pill as a drop and flies out; pulls back in when the rail closes.
+                    readonly property real spot: win.shortW + win.beadGap + index * (win.beadD + win.beadGap)
+                    x: GlassLauncher.rail ? spot : win.hiddenX
                     width: win.beadD
                     height: win.beadD
                     radius: win.beadD / 2
                     tintStrength: on ? 1 : (area.containsMouse ? 0.5 : 0.66)
                     fill: on ? "white" : GlassBackdrop.tint
-                    visible: scale > 0.02
-                    scale: GlassLauncher.rail ? 1 : 0
-                    opacity: GlassLauncher.rail ? 1 : 0
+                    visible: GlassLauncher.rail || fly.running
+                    readonly property real progress: (x - win.hiddenX) / (spot - win.hiddenX)
+                    // the size of its liquid: a small drop well inside the pill while tucked in, so joining
+                    // it to the pill doesn't puff the pill's edges out
+                    readonly property real dropD: win.beadD * (0.45 + 0.55 * win.smooth(0, 0.7, progress))
+                    opacity: win.smooth(0.45, 0.95, progress)
+                    // its own glass at rest (white when it is the mode); the liquid draws it while it flies
+                    readonly property bool settled: GlassLauncher.rail && !fly.running
+                    glass: settled
+                    readonly property real liquid: visible && !settled ? 1 : 0
+                    readonly property real pull: fly.running ? win.neckWidth * (1 - win.smooth(0.55, 1.0, progress)) : 0
                     // later buttons are heavier, so they trail the first one out
-                    Behavior on scale { SpringAnimation { spring: 5.2; damping: 0.34; mass: 0.45 + bead.index * 0.22 } }
-                    Behavior on opacity { NumberAnimation { duration: 120 + bead.index * 40 } }
+                    Behavior on x { SpringAnimation { id: fly; spring: 5.2; damping: 0.34; mass: 0.45 + bead.index * 0.22 } }
                     MouseArea {
                         id: area
                         anchors.fill: parent
@@ -204,7 +246,7 @@ Scope {
                 // ── Results ────────────────────────────────────────────────
                 GlassPiece {
                     id: pane
-                    readonly property bool clip: GlassLauncher.mode === "clipboard"
+                    readonly property bool clipboardMode: GlassLauncher.mode === "clipboard"
                     readonly property string emptyText: GlassLauncher.mode === "files"
                         ? (GlassLauncher.query.trim().length < 2 ? Translation.tr("Type at least two letters to search your home folder") : Translation.tr("No files found"))
                         : GlassLauncher.mode === "clipboard" ? Translation.tr("Clipboard history is empty")
@@ -212,10 +254,16 @@ Scope {
                     y: pill.height + 8
                     width: win.fullW
                     visible: win.results.length > 0 || emptyText.length > 0
-                    height: !visible ? 0 : 16 + (win.results.length > 0 ? Math.min(win.results.length, 7) * 52 - 2 : 40) + (clip && win.results.length > 0 ? 34 : 0)
+                    // pours out of the pill: joined to it while it grows
+                    readonly property real wantH: !visible ? 0 : 16 + (win.results.length > 0 ? Math.min(win.results.length, 7) * 52 - 2 : 40) + (clipboardMode && win.results.length > 0 ? 34 : 0)
+                    height: wantH
                     radius: 26
                     tintStrength: 0.66
-                    Behavior on height { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
+                    glass: false
+                    clip: true // the rows show only where the glass has reached
+                    opacity: wantH > 0 ? win.smooth(0.35, 0.9, height / wantH) : 1 // its glass is drawn by the liquid, so this fades only the rows
+                    readonly property real pull: grow.running && wantH > 0 ? win.neckWidth * (1 - win.smooth(0.6, 1.0, height / wantH)) : 0
+                    Behavior on height { SpringAnimation { id: grow; spring: 5; damping: 0.5; mass: 0.6; epsilon: 0.25 } }
 
                     GlassText {
                         visible: win.results.length === 0
@@ -255,12 +303,12 @@ Scope {
 
                             Rectangle {
                                 anchors.fill: parent
-                                radius: 15
+                                radius: 18 // the pane's 26 less the 8 the list sits in: concentric
                                 color: Qt.rgba(1, 1, 1, row.sel ? 0.14 : 0)
                             }
                             Item { // icon
                                 id: pic
-                                x: 10
+                                x: 7 // as far in as from the top and bottom ((50 - 36) / 2)
                                 anchors.verticalCenter: parent.verticalCenter
                                 width: 36
                                 height: 36
@@ -272,7 +320,7 @@ Scope {
                                 Rectangle {
                                     visible: !(row.modelData.iconKind === "app" || row.modelData.iconKind === "theme")
                                     anchors.fill: parent
-                                    radius: 9
+                                    radius: 11 // the row's 18 less the 7 it sits in
                                     color: row.modelData.iconKind === "swatch" ? row.modelData.icon : Qt.rgba(1, 1, 1, 0.12)
                                     clip: true
                                     Text {
@@ -303,7 +351,7 @@ Scope {
                                 ClippingRectangle { // picture from the clipboard
                                     visible: row.modelData.iconKind === "thumb" && thumb.status === Image.Ready
                                     anchors.fill: parent
-                                    radius: 9
+                                    radius: 11 // the row's 18 less the 7 it sits in
                                     color: "transparent"
                                     Image {
                                         id: thumb
@@ -365,7 +413,7 @@ Scope {
                     }
 
                     Item { // clipboard footer
-                        visible: pane.clip && win.results.length > 0
+                        visible: pane.clipboardMode && win.results.length > 0
                         x: 20
                         y: view.y + view.height + 6
                         width: parent.width - 40

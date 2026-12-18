@@ -11,7 +11,10 @@ GlassPanel {
     id: root
     name: "app"
     panelWidth: 240
+    innerRadius: 14 // its rows are 28 px pills
     anchorRight: GlassPanels.appMenuX + panelWidth / 2
+    sourceLeft: GlassPanels.appMenuX - 13 // grows out of the app icon that was right-clicked
+    sourceRight: GlassPanels.appMenuX + 13
 
     body: Column {
         id: col

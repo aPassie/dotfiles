@@ -13,6 +13,11 @@ for try in 1 2 3 4; do
     for h in $(holders); do
         tr '\0' ' ' < "/proc/$h/cmdline" 2>/dev/null | grep -q -- '--type=gpu-process' && kill "$h" 2>/dev/null
     done
+    # xdg-desktop-portal-gnome opens the card for GL once it appears; restart it to let go.
+    for h in $(holders); do
+        [ "$(cat "/proc/$h/comm" 2>/dev/null)" = xdg-desktop-por ] && \
+            systemctl --user restart xdg-desktop-portal-gnome.service 2>/dev/null && break
+    done
     sleep 0.15
     systemctl stop "$u" 2>/dev/null
     sleep 1.5

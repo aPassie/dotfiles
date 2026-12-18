@@ -6,7 +6,8 @@ import qs.services
 import qs.modules.common
 
 // The phone panel (click the phone icon): battery and link, send files or the clipboard,
-// a drop zone, and recent transfers with live progress.
+// a drop zone, and recent transfers with live progress. While pairing: the QR code for Kith to
+// scan, and the six digits if the phone asks for them instead.
 GlassPanel {
     id: root
     name: "phone"
@@ -43,8 +44,8 @@ GlassPanel {
                     color: Qt.rgba(1, 1, 1, 0.66)
                     font.pixelSize: 12
                     font.weight: Font.Normal
-                    text: !PhoneLink.connected ? Translation.tr("Not connected")
-                        : PhoneLink.fastOpen || PhoneLink.st.via === "wi-fi" ? PhoneLink.link : Translation.tr("Bluetooth · fast transfers ready")
+                    text: PhoneLink.connected ? Translation.tr("Connected · Wi-Fi Direct")
+                        : PhoneLink.wifiReady ? Translation.tr("Not connected") : Translation.tr("Not paired")
                 }
             }
             GlassText {
@@ -57,27 +58,102 @@ GlassPanel {
         }
         GlassMeter { visible: PhoneLink.connected && PhoneLink.battery >= 0; value: PhoneLink.battery / 100 }
 
-        // not connected (the phone's Bluetooth is off): one tap here, one on the phone
+        // pairing
+        Column {
+            id: pairView
+            visible: PhoneLink.pairingActive
+            width: col.width
+            spacing: 10
+            property real now: Date.now() / 1000
+            Timer { running: pairView.visible; repeat: true; interval: 1000; onTriggered: pairView.now = Date.now() / 1000 }
+            GlassText {
+                width: parent.width
+                horizontalAlignment: Text.AlignHCenter
+                font.pixelSize: 14
+                font.weight: Font.DemiBold
+                text: PhoneLink.pairDigits ? Translation.tr("Type this code on the phone") : Translation.tr("Scan with Kith on the phone")
+            }
+            Rectangle {   // the QR code on white, so any camera reads it
+                visible: !PhoneLink.pairDigits
+                anchors.horizontalCenter: parent.horizontalCenter
+                width: 196; height: 196; radius: 18
+                color: "white"
+                Image {
+                    anchors.fill: parent
+                    anchors.margins: 8
+                    source: PhoneLink.pairQr
+                    cache: false
+                    smooth: false
+                    fillMode: Image.PreserveAspectFit
+                }
+            }
+            GlassText {
+                visible: PhoneLink.pairDigits.length === 6
+                width: parent.width
+                horizontalAlignment: Text.AlignHCenter
+                font.pixelSize: 40
+                font.weight: Font.DemiBold
+                font.letterSpacing: 6
+                text: PhoneLink.pairDigits.slice(0, 3) + " " + PhoneLink.pairDigits.slice(3)
+            }
+            GlassText {
+                width: parent.width
+                wrapMode: Text.WordWrap
+                horizontalAlignment: Text.AlignHCenter
+                color: Qt.rgba(1, 1, 1, 0.66)
+                font.pixelSize: 12
+                font.weight: Font.Normal
+                text: PhoneLink.pairDigits ? Translation.tr("The phone checks the code, then the two are paired.")
+                    : PhoneLink.connected ? Translation.tr("Connecting to the phone…")
+                    : Translation.tr("No camera? Tap Enter code instead on the phone, and a code appears here.")
+            }
+            GlassText {
+                width: parent.width
+                horizontalAlignment: Text.AlignHCenter
+                color: Qt.rgba(1, 1, 1, 0.5)
+                font.pixelSize: 11
+                font.weight: Font.Normal
+                text: {
+                    const left = Math.max(0, Math.round(PhoneLink.pairUntil - pairView.now))
+                    return Math.floor(left / 60) + ":" + String(left % 60).padStart(2, "0") + " · " + Translation.tr("Cancel")
+                }
+                MouseArea { anchors.fill: parent; onClicked: PhoneLink.cancelPair() }
+            }
+        }
+
+        // not connected: one tap here, one on the phone (or pairing, the first time)
         GlassPillButton {
-            visible: !PhoneLink.connected
+            visible: !PhoneLink.connected && !PhoneLink.pairingActive
             width: col.width
             primary: !PhoneLink.looking
-            label: PhoneLink.looking ? Translation.tr("Looking for the phone…") : Translation.tr("Connect over Wi-Fi")
-            onClicked: if (!PhoneLink.looking) PhoneLink.connectWifi()
+            label: PhoneLink.looking ? Translation.tr("Looking for the phone…")
+                 : PhoneLink.wifiReady ? Translation.tr("Connect") : Translation.tr("Pair with phone…")
+            onClicked: if (!PhoneLink.looking) { if (PhoneLink.wifiReady) PhoneLink.connectWifi(); else PhoneLink.pair() }
         }
         GlassText {
-            visible: !PhoneLink.connected
+            visible: !PhoneLink.connected && !PhoneLink.pairingActive
             width: col.width
             wrapMode: Text.WordWrap
             horizontalAlignment: Text.AlignHCenter
             color: Qt.rgba(1, 1, 1, 0.66)
             font.pixelSize: 12
             font.weight: Font.Normal
-            text: Translation.tr("On the phone, tap Connect over Wi-Fi in Kinlink or its Quick Settings tile. Bluetooth reconnects by itself when it is on.")
+            text: PhoneLink.wifiReady ? Translation.tr("On the phone, tap Connect in Kith or its Quick Settings tile. Wi-Fi must be on.")
+                : Translation.tr("Then scan the code with Kith on the phone.")
+        }
+        GlassText {
+            visible: !PhoneLink.connected && PhoneLink.wifiReady && !PhoneLink.pairingActive
+            width: col.width
+            horizontalAlignment: Text.AlignHCenter
+            color: Qt.rgba(1, 1, 1, 0.5)
+            font.pixelSize: 11
+            font.weight: Font.Normal
+            text: Translation.tr("Pair a different phone…")
+            MouseArea { anchors.fill: parent; onClicked: PhoneLink.pair() }
         }
 
         Row {
-            visible: PhoneLink.connected
+            visible: PhoneLink.connected && !PhoneLink.pairingActive
             spacing: 8
             GlassPillButton { width: (col.width - 8) / 2; primary: true; label: Translation.tr("Send files…"); onClicked: { PhoneLink.pickFiles(); GlassPanels.close() } }
             GlassPillButton { width: (col.width - 8) / 2; label: Translation.tr("Send clipboard"); onClicked: PhoneLink.sendClipboard() }
@@ -95,7 +171,7 @@ GlassPanel {
             }
             Rectangle {
                 anchors.fill: parent
-                radius: 16
+                radius: 19 // concentric with the panel's corner
                 color: drop.containsDrag ? Qt.rgba(1, 1, 1, 0.1) : "transparent"
                 border.width: 1.5
                 border.color: drop.containsDrag ? "white" : Qt.rgba(1, 1, 1, 0.35)
@@ -108,6 +184,16 @@ GlassPanel {
             }
         }
 
+        GlassText {
+            visible: PhoneLink.connected
+            width: col.width
+            horizontalAlignment: Text.AlignHCenter
+            color: Qt.rgba(1, 1, 1, 0.55)
+            font.pixelSize: 12
+            font.weight: Font.Normal
+            text: Translation.tr("Disconnect")
+            MouseArea { anchors.fill: parent; onClicked: { PhoneLink.disconnect(); GlassPanels.close() } }
+        }
         Rectangle { visible: PhoneLink.transfers.length > 0; width: col.width; height: 1; color: Qt.rgba(1, 1, 1, 0.12) }
         GlassCaption {
             visible: PhoneLink.transfers.length > 0
@@ -124,7 +210,8 @@ GlassPanel {
                 hoverEnabled: true
                 enabled: modelData.status === "done" && (modelData.path ?? "").length > 0
                 onClicked: { PhoneLink.openTransfer(modelData); GlassPanels.close() }
-                Rectangle { anchors.fill: parent; radius: 12; color: Qt.rgba(1, 1, 1, tr.containsMouse ? 0.08 : 0) }
+                // inset 2 like a GlassRow; radius 19 = the icon's 13 + its 6 gap, and the panel's 29 less 10
+                Rectangle { anchors.fill: parent; anchors.topMargin: 2; anchors.bottomMargin: 2; radius: 19; color: Qt.rgba(1, 1, 1, tr.containsMouse ? 0.08 : 0) }
                 Rectangle {
                     id: ic
                     x: 6; y: 8

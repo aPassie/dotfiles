@@ -4,7 +4,7 @@ import Quickshell.Services.Pipewire
 import Quickshell.Widgets
 import qs.services
 
-// One app's volume: its icon (click to mute just this app), a thin slider, and the percentage.
+// One app's volume: its icon (click to mute just this app), a GlassLensTrack, and the percentage.
 Item {
     id: root
     required property PwNode node
@@ -33,28 +33,20 @@ Item {
             }
         }
     }
-    Item {
+    GlassLensTrack {
         id: track
+        z: 1 // the lens rides over the percentage at the far end
         anchors.left: iconArea.right
         anchors.leftMargin: 10
         anchors.right: pct.left
         anchors.rightMargin: 8
         anchors.verticalCenter: parent.verticalCenter
-        height: 16
-        readonly property real shown: drag.pressed ? drag.live : Math.min(root.volume, 1)
-        Rectangle { anchors.verticalCenter: parent.verticalCenter; width: parent.width; height: 6; radius: 3; color: Qt.rgba(1, 1, 1, 0.2) }
-        Rectangle { anchors.verticalCenter: parent.verticalCenter; width: parent.width * track.shown; height: 6; radius: 3; color: Qt.rgba(1, 1, 1, root.muted ? 0.4 : 1) }
-        MouseArea {
-            id: drag
-            anchors.fill: parent
-            anchors.margins: -6
-            property real live: 0
-            function at(x) { return Math.min(Math.max((x - 6) / track.width, 0), 1) }
-            function put(v) { if (root.node?.audio) root.node.audio.volume = v }
-            onPressed: (e) => { live = at(e.x); put(live) }
-            onPositionChanged: (e) => { if (pressed) { live = at(e.x); put(live) } }
-            onWheel: (e) => put(Math.min(Math.max(root.volume + (e.angleDelta.y > 0 ? 0.05 : -0.05), 0), 1))
-        }
+        height: 26
+        smallLens: 15
+        bigLens: 26
+        value: Math.min(root.volume, 1)
+        fill: Qt.rgba(1, 1, 1, root.muted ? 0.4 : 1)
+        onMoved: (v) => { if (root.node?.audio) root.node.audio.volume = v }
     }
     GlassText {
         id: pct
