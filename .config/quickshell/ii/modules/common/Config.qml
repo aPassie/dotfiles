@@ -210,6 +210,7 @@ Singleton {
                         property real y: 100
                     }
                 }
+                property list<string> wallpapers: [] // desktops take these in turn (see GlassBackdrop)
                 property string wallpaperPath: ""
                 property string thumbnailPath: ""
                 property bool hideWhenFullscreen: true

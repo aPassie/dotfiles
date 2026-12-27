@@ -32,7 +32,6 @@ cpf .config/dolphin-macos/glass.qss .config/dolphin-macos/glass-icons .config/do
     .config/dolphin-macos/glass-shim/glass-shim.cpp .config/dolphin-macos/glass-shim/build.sh \
     .config/dolphinrc .local/share/kxmlgui5/dolphin/dolphinui.rc \
     .local/share/kio/servicemenus/glass-quicklook.desktop \
-    .local/share/kio/servicemenus/phonelink-send.desktop \
     .local/share/dbus-1/services/org.freedesktop.FileManager1.service \
     .local/share/applications/org.kde.dolphin.desktop
 # ── Qt / GTK look ───────────────────────────────────────────────────────────
@@ -46,18 +45,24 @@ cpf .config/xdg-desktop-portal .config/mimeapps.list .config/user-dirs.dirs \
 cpf .config/foot .config/fish/config.fish .config/fish/conf.d .config/fish/fish_plugins \
     .config/zathura .config/mpv/mpv.conf .config/zed/settings.json .config/btop/btop.conf .config/btop/themes \
     .config/chrome-flags.conf .config/brave-origin-beta-flags.conf
-# ── keyboard remap (lock-screen Esc) + push-to-talk dictation ─────────────────────────────────
-cpf .config/xremap .local/bin/lock-esc .local/bin/ptt .local/share/ptt/pttd.py
+# ── keyboard remap (lock-screen Esc) ─────────────────────────────────
+cpf .config/xremap .local/bin/lock-esc
 # ── user services ───────────────────────────────────────────────────────────
-for u in dgpu-power-off.service dolphin-warm.service pttd.service xremap.service \
-         screenoff-after-lock.service screenoff-after-lock.timer glass-doctor.service glass-doctor.path phonelinkd.service; do
+for u in dgpu-power-off.service dolphin-warm.service xremap.service \
+         screenoff-after-lock.service screenoff-after-lock.timer glass-doctor.service glass-doctor.path; do
     cpf ".config/systemd/user/$u"
 done
 # ── scripts ─────────────────────────────────────────────────────────────────
 cpf .local/bin/claude-status-hook .local/bin/claude-status-list .local/bin/dolphin-macos \
     .local/bin/glass-quicklook .local/bin/glass-snapshot .local/bin/glass-doctor \
     .local/bin/ii-battery-power .local/bin/niri-display-mode .local/bin/niri-record \
-    .local/bin/idle-inhibit-toggle .local/bin/keep-awake-locked .local/bin/phonelink .local/bin/phonelinkd
+    .local/bin/idle-inhibit-toggle .local/bin/keep-awake-locked \
+    .local/bin/glass-wallpaper
+# ── one wallpaper per desktop: a modified swaybg, built by its build.sh ──────
+cpf .local/src/swaybg-desktops
+rm -rf .local/src/swaybg-desktops/build
+# the niri patch that makes niri itself draw each desktop's picture
+cpf .local/src/niri-wallpaper-patch/workspace-wallpaper.patch
 
 # ── leave private things out ────────────────────────────────────────────────
 rm -f  .config/quickshell/ii/assets/fonts/SF-Pro-*.otf        # Apple's font: not redistributable
@@ -75,10 +80,12 @@ if [ -r tools/private.local ]; then
 fi
 python3 - <<'PY'
 import json, pathlib
-# shell config: no home location
+# shell config: no home location (keep only weather settings known to be harmless)
 p = pathlib.Path('.config/illogical-impulse/config.json')
 d = json.loads(p.read_text())
-d.get('bar', {}).get('weather', {})['city'] = ''
+w = d.get('bar', {}).get('weather', {})
+for k in list(w):
+    if k not in ('enable', 'useUSCS'): del w[k]
 p.write_text(json.dumps(d, indent=2) + '\n')
 PY
 

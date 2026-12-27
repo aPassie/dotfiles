@@ -20,7 +20,7 @@ Scope {
     property real anchorRight: GlassPanels.statusRight
     // What the panel grows out of, in screen px: by default a circle round its own icon in the
     // status island (Wi-Fi, Bluetooth, phone, notifications), else the whole status island.
-    readonly property real iconX: ({ wifi: GlassPanels.wifiX, bluetooth: GlassPanels.bluetoothX, phone: GlassPanels.phoneX, notifications: GlassPanels.notificationsX })[name] ?? 0
+    readonly property real iconX: ({ wifi: GlassPanels.wifiX, bluetooth: GlassPanels.bluetoothX, notifications: GlassPanels.notificationsX })[name] ?? 0
     property real sourceLeft: iconX > 0 ? iconX - GlassPanels.islandHeight / 2 : GlassPanels.statusLeft
     property real sourceRight: iconX > 0 ? iconX + GlassPanels.islandHeight / 2 : GlassPanels.statusRight
     // the whole island it sits in, which the liquid never draws over

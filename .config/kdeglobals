@@ -152,8 +152,8 @@ widgetStyle=Darkly
 [KFileDialog Settings]
 Allow Expansion=false
 Automatically select filename extension=true
-Breadcrumb Navigation=true
-Decoration position=0
+Breadcrumb Navigation=false
+Decoration position=2
 Show Full Path=false
 Show Inline Previews=true
 Show Preview=false

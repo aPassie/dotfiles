@@ -91,10 +91,37 @@ else
 fi
 accept shell
 
+# 3b. The wallpapers: our own swaybg, compiled against cairo, gdk-pixbuf and wayland
+WP="$HOME/.local/bin/swaybg-desktops"
+if [ "$(jq '.background.wallpapers | length' "$HOME/.config/illogical-impulse/config.json" 2>/dev/null || echo 0)" -gt 0 ]; then
+    if ! "$WP" --version >/dev/null 2>&1; then
+        if "$HOME/.local/src/swaybg-desktops/build.sh" >"$STATE/wallpaper-build.log" 2>&1 && "$WP" --version >/dev/null 2>&1; then
+            fixed "The wallpaper program did not run any more and was rebuilt"
+        else problem "The wallpaper program does not run and could not be rebuilt. Build log: $STATE/wallpaper-build.log"; fi
+    elif [ -n "$(pgrep -x niri)" ]; then
+        for _ in $(seq 10); do pgrep -x swaybg-desktops >/dev/null && break; sleep 1; done
+        pics=$(jq '.background.wallpapers | length' "$HOME/.config/illogical-impulse/config.json")
+        # Does the RUNNING niri have workspace-wallpaper.patch? Ask its socket: `niri msg` prints
+        # the field whenever the niri command has the patch, even if the running one does not.
+        own=$(python3 -I - 2>/dev/null <<'PY'
+import os, socket
+s = socket.socket(socket.AF_UNIX); s.settimeout(5); s.connect(os.environ["NIRI_SOCKET"])
+s.sendall(b'"Workspaces"\n'); print("true" if '"wallpaper"' in s.makefile().readline() else "false")
+PY
+)
+        layered() { niri msg layers 2>/dev/null | grep -q '"wallpaper-0-of-'; }
+        [ "$own" = true ] && [ "$pics" -gt 1 ] && for _ in $(seq 12); do layered && break; sleep 1; done
+        if ! pgrep -x swaybg-desktops >/dev/null; then problem "The wallpaper program is not running. Start it to see why: glass-wallpaper"
+        elif [ "$own" = true ] && [ "$pics" -gt 1 ] && ! layered; then
+            problem "The wallpapers are not drawn per desktop by niri, so they change in view during swipes. Run: glass-wallpaper restart"
+        else ok "Wallpapers"; fi
+    fi
+fi
+
 # 4. niri
 if out=$(niri validate 2>&1); then ok "niri config"; else problem "niri's config no longer validates: $(echo "$out" | tail -3 | tr '\n' ' ')"; fi
 if [ -x "$HOME/.local/lib/niri-hidefrom/niri" ] && [ "$(pacman -Q niri 2>/dev/null)" != "$(cat "$HOME/.local/lib/niri-hidefrom/built-for" 2>/dev/null)" ]; then
-    FIXED+=("Note: niri was updated, so from the next login the stock niri is used until the locally patched build is rebuilt")
+    FIXED+=("Note: niri was updated, so from the next login the stock niri is used until the locally patched build is rebuilt. Until then wallpapers change in view during touchpad swipes. How to rebuild: the README of your niri patches")
 fi
 
 # 5. Things that come back by themselves

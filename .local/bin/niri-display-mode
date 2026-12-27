@@ -266,7 +266,6 @@ ensure_external_live() {
         systemctl stop "$DGPU_UNIT" >/dev/null 2>&1 || true
     fi
     [ "$(dgpu_mode)" = "display" ] && ROLLBACK_FAILED=1
-    systemctl reset-failed "$DGPU_UNIT" >/dev/null 2>&1 || true
     return 1
 }
 
@@ -424,7 +423,6 @@ cmd_release_dgpu() {
     systemctl stop "$DGPU_UNIT" >/dev/null 2>&1 || true
     sleep 1
     if [ "$(dgpu_mode)" != "off" ]; then
-        systemctl reset-failed "$DGPU_UNIT" >/dev/null 2>&1 || true
         die "dGPU could not be powered off ($(dgpu_mode)). Check: journalctl -u $DGPU_UNIT"
     fi
     echo "dGPU released"

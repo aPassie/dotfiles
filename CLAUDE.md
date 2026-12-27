@@ -73,7 +73,12 @@ Started by niri: `qs -c ii --no-duplicate`. Entry is `shell.qml`, which loads
   island. Claude Code hooks run `~/.local/bin/claude-status-hook`, which writes one JSON file
   per session to `~/.local/state/claude-status/`; the shell reads them through
   `claude-status-list`. The hook must print nothing.
-- `services/GlassBackdrop.qml`: finds the wallpaper swaybg is showing and derives the tint.
+- `services/GlassBackdrop.qml`: decides which desktop has which wallpaper, tells
+  `swaybg-desktops` over its socket, and derives the tint. `~/.local/bin/glass-wallpaper`
+  starts that program (source: `~/.local/src/swaybg-desktops`, protocol at the top of `main.c`).
+  On a niri built with `~/.local/src/niri-wallpaper-patch/workspace-wallpaper.patch`, niri draws
+  the pictures per desktop itself and the socket is not used for that. The rule for which desktop
+  gets which picture is in both the patch and `assign()` here: change them together.
 - `services/Niri.qml`: windows, workspaces, focus, from `niri msg --json event-stream`.
 - `modules/ii/lock/`: the shell's own lock surface (old Material look). Daily locking uses
   hyprlock.
@@ -115,17 +120,6 @@ screenshots must stay on the GNOME backend (the KDE one does not work on niri).
 `glass-snapshot` (local git history, path list inside the script, extra private paths in
 `~/.config/glass-snapshot-extra.txt`). Add new custom files to the snapshot list and to
 `tools/sync-from-home.sh`.
-
-### Dictation (hold Right Ctrl)
-xremap (`.config/xremap/config.yml`) turns Right Ctrl press/release into `~/.local/bin/ptt
-down|up`, which writes to a FIFO read by `~/.local/share/ptt/pttd.py` (`pttd.service`); the
-text is typed with `wtype` on release. Only `pttd.py` is in the repository. To set it up:
-`uv venv ~/.local/share/ptt/.venv`, install the `moondream` package into it, then replace the
-CUDA build of torch with the CPU build from the PyTorch CPU index and uninstall the `nvidia-*`,
-`cuda-*` and `triton` packages (6 GB down to about 1.6 GB). Run the daemon once with network
-access so the "moondream/parakeet-redux" model downloads (the unit sets `HF_HUB_OFFLINE=1`),
-then `systemctl --user enable --now pttd.service`. xremap does not reload its config on
-change: `systemctl --user restart xremap`.
 
 ### Hardware files (`system/`)
 For a Legion Slim 5 16APH8 (Ryzen 7840HS + RTX 4060). The NVIDIA card is powered off at boot

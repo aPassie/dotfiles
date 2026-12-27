@@ -8,7 +8,7 @@ import qs.modules.common
 import qs.modules.common.functions
 import qs.modules.ii.bar
 
-// The status island's icons: Wi-Fi (or Ethernet), Bluetooth, the phone, mute indicators and
+// The status island's icons: Wi-Fi (or Ethernet), Bluetooth, mute indicators and
 // notifications. Each opens its panel on click and its hover pop-up on rest.
 Row {
     id: statusRow
@@ -17,7 +17,6 @@ Row {
     // the middle of each icon that opens a panel, for the panel to pour out of
     readonly property real wifiX: wifiIcon.x + wifiIcon.width / 2
     readonly property real bluetoothX: btIcon.x + btIcon.width / 2
-    readonly property real phoneX: phoneIcon.x + phoneIcon.width / 2
     readonly property real notificationsX: bellIcon.x + bellIcon.width / 2
 
     readonly property bool online: Network.ethernet || (Network.wifiEnabled && Network.wifiStatus === "connected")
@@ -55,7 +54,7 @@ Row {
             anchors.centerIn: parent
             height: parent.height
             font.family: "Segoe Fluent Icons"
-            font.pixelSize: 14 // 14 px tall: level with the phone and bell (at 16 the tall rune towered over them)
+            font.pixelSize: 14 // 14 px tall: level with the bell (at 16 the tall rune towered over them)
             code: 0xE702
         }
         GlassBarGlyph {
@@ -69,37 +68,6 @@ Row {
         TapHandler { margin: 6; onTapped: GlassPanels.toggle("bluetooth") }
         GlassHoverSense { id: btSense }
         GlassBluetoothPopup { hoverTarget: btSense }
-    }
-    Item { // the phone (PhoneLink, ~/phonelink): white when connected, dim when it can be reached over Wi-Fi
-        id: phoneIcon
-        visible: true // always there: Connect when paired, Pair when not
-        opacity: PhoneLink.connected ? 1 : 0.4
-        width: phoneRow.implicitWidth
-        height: parent.height
-        scale: phoneSense.hovered ? 1.12 : 1
-        Behavior on scale { GlassEase {} }
-        Row {
-            id: phoneRow
-            height: parent.height
-            spacing: 3
-            GlassBarGlyph {
-                height: parent.height
-                font.pixelSize: 14
-                code: 0x1007DC // SF "iphone"-style handset
-                color: PhoneLink.call === "ringing" ? "#ffb224" : "white"
-            }
-            GlassBarLabel {
-                visible: PhoneLink.battery >= 0 && PhoneLink.battery < 20
-                anchors.verticalCenter: parent.verticalCenter
-                font.pixelSize: 11
-                font.weight: Font.DemiBold
-                font.letterSpacing: 0
-                text: PhoneLink.battery + "%"
-            }
-        }
-        TapHandler { margin: 6; onTapped: GlassPanels.toggle("phone") }
-        GlassHoverSense { id: phoneSense }
-        GlassPhonePopup { hoverTarget: phoneSense }
     }
     GlassBarGlyph {
         height: parent.height

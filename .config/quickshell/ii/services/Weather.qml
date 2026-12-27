@@ -10,7 +10,7 @@ import Quickshell.Io
 // Where: after a left-click, where your internet address puts you (city-level); otherwise the
 // location attached to the Wi-Fi in use (right-click the weather to attach / detach),
 // else bar.weather.place / latitude / longitude in config.json (no GPS on this laptop, and
-// internet-based location only gets the region: Jodhpur, ~240 km out, when he was in Bikaner).
+// internet-based location only gets the region, which can be 200 km out).
 //
 // When: once per login (for the attached / config place), and when you click the weather in the bar,
 // which also looks up where you are (refresh); never on a timer (his rule, to save battery). Shell reloads show the cached reading. A failed fetch is not retried; the pop-up says so. If the network isn't up yet at

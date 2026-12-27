@@ -47,3 +47,6 @@ include "config.d/90-user-extra.kdl"
 // driven from the "Display" quick toggle in the ii sidebar. Do not hand-edit;
 // it is rewritten wholesale on every mode change.
 include "config.d/95-monitors.kdl"
+
+// Wispr Flow: added by its installer, removed by its --uninstall
+include optional=true "wispr-flow.kdl"

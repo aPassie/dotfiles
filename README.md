@@ -33,7 +33,7 @@ The [`fixes/`](fixes/) folder has standalone write-ups of problems I solved alon
 | Dolphin | `.config/dolphin-macos/`, `.local/bin/dolphin-macos` | Dolphin in its own config folder: black Kvantum theme, round toolbar buttons, a breadcrumb drawn by a small preload library |
 | Qt / GTK apps | `.config/kdeglobals`, `.config/gtk-*/gtk.css`, `.local/share/color-schemes/` | "GlassBlack": black surfaces, white text, grey fills |
 | Scripts | `.local/bin/` | Display modes, screen recording, battery power readout, Claude status hooks, update protection |
-| Services | `.config/systemd/user/` | Warm-started Dolphin, key remapping, dictation daemon, after-update checks |
+| Services | `.config/systemd/user/` | Warm-started Dolphin, key remapping, after-update checks |
 | Terminal and shell | `.config/foot/`, `.config/fish/` | foot + fish |
 | Hardware | `system/` | `/etc` and `/usr/local` files for one laptop (Lenovo Legion Slim 5 16APH8). Not installed automatically |
 | Packages | `packages/` | What the desktop needs, split into official repositories and AUR |
@@ -62,16 +62,21 @@ Then the things the script cannot do:
    redistributed. Download "SF Pro" from <https://developer.apple.com/fonts/>, extract
    `SF-Pro-Text-Medium.otf` from the `.dmg` (`7z x` twice works) and put it in
    `~/.config/quickshell/ii/assets/fonts/`.
-2. **Wallpaper.** niri starts `swaybg` with `~/Downloads/desktopbg.jpg`. Put an image there or
-   change the last line of `.config/niri/config.d/50-startup.kdl`. The bar derives its tint
-   from this image.
+2. **Wallpapers.** Desktops take turns with the pictures listed in `background.wallpapers` in
+   `~/.config/illogical-impulse/config.json`; put your own there (one or more, full paths).
+   They are drawn by `swaybg-desktops`, a modified swaybg that `install.sh` builds from
+   `~/.local/src/swaybg-desktops`. The bar derives its tint from them.
+   Optional: with stock niri 26.04 the arriving desktop shows the old picture during a touchpad
+   swipe, and the overview shows one picture everywhere. A niri built with
+   `~/.local/src/niri-wallpaper-patch/workspace-wallpaper.patch` (`git checkout v26.04`,
+   `git apply <patch>`, `cargo build --release`) draws each desktop's own picture instead;
+   `swaybg-desktops` notices it by itself.
 3. **Lock-screen image.** `~/.config/hypr/hyprlock.conf` names a picture under
    `~/Pictures/Wallpapers/` (`path = ...`). Put an image there or change the path.
-4. **Weather.** Set `bar.weather.city` in `~/.config/illogical-impulse/config.json`.
+4. **Weather.** Set `latitude`, `longitude` and `place` under `bar.weather` in
+   `~/.config/illogical-impulse/config.json`.
 5. **Fish prompt.** `fisher update` installs the tide prompt listed in `fish_plugins`.
-6. **Dictation (optional).** Holding Right Ctrl needs a Python environment and a speech model
-   that are not in this repository; `CLAUDE.md` has the steps. Until then `pttd.service` stays off.
-7. **Hardware files.** Everything under `system/` is for one specific laptop (hybrid-GPU power
+6. **Hardware files.** Everything under `system/` is for one specific laptop (hybrid-GPU power
    scripts, TLP profile, Wi-Fi driver options, login-screen theme setting). Skip it on other
    hardware.
 
@@ -96,7 +101,6 @@ Log out and choose the niri session.
 | `Mod+Shift+S` | Screenshot a region |
 | `Mod+Alt+R` | Record the screen (toggle) |
 | `Mod+I` | Keep awake |
-| Hold `Right Ctrl` | Dictate |
 
 `Mod+Shift+/` shows niri's own list of every binding.
 
@@ -122,12 +126,6 @@ git diff --stat && git commit -am "..." && git push
 - Browser profiles, application data, caches.
 - A few personal scripts and their key binds, stripped by `tools/sync-from-home.sh` using a
   local, uncommitted list.
-- Kinlink's Android app and its Wi-Fi Direct root helper: they live in their own repository,
-  [aPassie/kinlink](https://github.com/aPassie/kinlink) (private).
-  This repository has only the laptop side (`phonelinkd`, `phonelink`, the user service, the
-  shell's phone icon, panel and call pop-up, and Dolphin's "Send to phone").
-- The speech model and Python environment for dictation (`~/.local/share/ptt/.venv`); only
-  `pttd.py` is here.
 
 ## Credits and licence
 

@@ -11,7 +11,7 @@ import qs.services
 Singleton {
     id: root
 
-    property string open: ""            // "", "wifi", "bluetooth", "notifications", "control", "app", "claude" or "phone"
+    property string open: ""            // "", "wifi", "bluetooth", "notifications", "control", "app" or "claude"
     property real statusRight: 0        // right edge of the status island, in screen px
     property real statusLeft: 0         // left edge of the status island, in screen px
     property real islandTop: 3          // top of the bar's islands, in screen px (panels grow out of them)
@@ -19,7 +19,6 @@ Singleton {
     // centres of the status island's icons, in screen px: each panel pours out of its own icon
     property real wifiX: 0
     property real bluetoothX: 0
-    property real phoneX: 0
     property real notificationsX: 0
     property bool anchorHovered: false  // pointer is over the status island
     property string controlDetail: ""   // Control Centre: which control's settings are showing

@@ -54,11 +54,14 @@ Item {
 
     // ── Backdrop: the strip of wallpaper that sits behind the bar ──────────
     property int stripRev: 0
+    property bool stripStale: false // asked for again during a build
     readonly property real dpr: screen?.devicePixelRatio ?? 1
     readonly property string stripBase: `${GlassBackdrop.cacheDir}/strip-${screen?.name ?? "x"}`
 
     function buildStrip() {
-        if (GlassBackdrop.wallpaper.length === 0 || !screen) return
+        if (GlassBackdrop.wallpapers.length === 0 || !screen) return
+        // One build at a time; a build overtaken by a newer request is not shown
+        if (stripProc.running) { stripStale = true; return }
         stripProc.rev = stripRev + 1
         stripProc.running = true
     }
@@ -66,12 +69,18 @@ Item {
         id: stripProc
         property int rev: 0
         command: ["sh", "-c",
-            "mkdir -p \"$1\" && rm -f \"$7\"-*.png && magick \"$2\" -resize \"$3x$4^\" -gravity center -extent \"$3x$4\" " +
-            "-gravity North -crop \"$3x$5+0+0\" +repage \"$7-$6.png\"",
-            "sh", GlassBackdrop.cacheDir, GlassBackdrop.wallpaper,
+            "d=$1 w=$2 h=$3 b=$4 rev=$5 base=$6; shift 6; mkdir -p \"$d\" && rm -f \"$base\"-*.png; i=0; " +
+            "for f; do magick \"$f\" -resize \"${w}x$h^\" -gravity center -extent \"${w}x$h\" " +
+            "-gravity North -crop \"${w}x$b+0+0\" +repage \"$base-$rev-$i.png\"; i=$((i+1)); done",
+            "sh", GlassBackdrop.cacheDir,
             Math.round((root.screen?.width ?? 0) * root.dpr), Math.round((root.screen?.height ?? 0) * root.dpr),
-            Math.round(root.bandH * root.dpr), rev, root.stripBase]
-        onExited: (code) => { if (code === 0) root.stripRev = rev }
+            Math.round(root.bandH * root.dpr), rev, root.stripBase, ...GlassBackdrop.wallpapers]
+        onExited: (code) => {
+            if (root.stripStale) {
+                root.stripStale = false
+                Qt.callLater(root.buildStrip)
+            } else if (code === 0) root.stripRev = rev
+        }
     }
     Connections {
         target: GlassBackdrop
@@ -79,17 +88,28 @@ Item {
     }
     Component.onCompleted: buildStrip()
 
-    Image {
+    Item { // one strip per wallpaper, faded while swaybg-desktops slides
         id: stripImage
         visible: false
+        layer.enabled: true
         width: root.width
         height: root.bandH
-        cache: false
-        asynchronous: true
-        source: root.stripRev > 0 ? `file://${root.stripBase}-${root.stripRev}.png` : ""
+        Repeater {
+            model: GlassBackdrop.wallpapers.length
+            Image {
+                required property int index
+                anchors.fill: parent
+                cache: false
+                asynchronous: true
+                source: root.stripRev > 0 ? `file://${root.stripBase}-${root.stripRev}-${index}.png` : ""
+                opacity: index <= GlassBackdrop.indexFor(root.screen?.name ?? "") ? 1 : 0
+                Behavior on opacity { NumberAnimation { duration: GlassBackdrop.fadeMs; easing.type: Easing.InOutQuad } }
+            }
+        }
     }
 
-    ShaderEffect { // tinted band plus the two hug corners
+    ShaderEffect { // tinted band plus the two hug corners; off so only the islands show on the wallpaper
+        visible: false
         width: root.width
         height: root.bandH
         fragmentShader: Qt.resolvedUrl("shaders/band.frag.qsb")
@@ -310,7 +330,6 @@ Item {
     Binding { target: GlassPanels; property: "islandHeight"; value: root.islandH }
     Binding { target: GlassPanels; property: "wifiX"; value: statusIsland.offsetX + statusRow.x + statusRow.wifiX }
     Binding { target: GlassPanels; property: "bluetoothX"; value: statusIsland.offsetX + statusRow.x + statusRow.bluetoothX }
-    Binding { target: GlassPanels; property: "phoneX"; value: statusIsland.offsetX + statusRow.x + statusRow.phoneX }
     Binding { target: GlassPanels; property: "notificationsX"; value: statusIsland.offsetX + statusRow.x + statusRow.notificationsX }
     Row {
         id: rightRow

@@ -81,6 +81,10 @@
     },
     "thumbnailPath": "",
     "wallpaperPath": "",
+    "wallpapers": [
+      "/home/shanks/Pictures/ironman_stage_wallpaper_2560x1600.png",
+      "/home/shanks/Pictures/dune_wallpaper_2560x1600.png"
+    ],
     "widgets": {
       "clock": {
         "cookie": {
@@ -142,6 +146,7 @@
     },
     "borderless": false,
     "bottom": false,
+    "claudePill": false,
     "cornerStyle": 0,
     "floatStyleShadow": true,
     "indicators": {
@@ -174,10 +179,7 @@
     "verbose": true,
     "vertical": false,
     "weather": {
-      "city": "",
       "enable": true,
-      "enableGPS": true,
-      "fetchInterval": 10,
       "useUSCS": false
     },
     "workspaces": {

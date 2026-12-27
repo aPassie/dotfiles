@@ -20,6 +20,8 @@ Singleton {
     // kept current from the event stream. Used by the glass bar's app strip.
     property var windows: []
 
+    signal configLoaded() // niri (re)read its config
+
     readonly property int focusedWorkspaceId: {
         for (let i = 0; i < workspaces.length; i++)
             if (workspaces[i].is_focused) return workspaces[i].id
@@ -79,6 +81,11 @@ Singleton {
         let ev
         try { ev = JSON.parse(line) } catch (e) { return }
         _trackWindows(ev)
+
+        if (ev.ConfigLoaded) {
+            if (!ev.ConfigLoaded.failed) root.configLoaded()
+            return
+        }
 
         if (ev.WorkspacesChanged) {
             root.workspaces = ev.WorkspacesChanged.workspaces || []

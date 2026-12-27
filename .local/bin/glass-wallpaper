@@ -1,0 +1,64 @@
+#!/bin/bash
+# glass-wallpaper — draws the desktop wallpapers with swaybg-desktops (source and build
+# script: ~/.local/src/swaybg-desktops). The pictures are background.wallpapers in the
+# shell config; Quickshell (services/GlassBackdrop.qml) tells it which desktop has which.
+#
+#   glass-wallpaper           make sure it runs with the current pictures and niri animation;
+#                             does nothing if it already does
+#   glass-wallpaper restart   start it again regardless, e.g. when a picture file was replaced
+#
+# Returns once it can be connected to, or fails if it does not start.
+NAME=swaybg-desktops # at most 15 characters, or pgrep -x misses it
+CONFIG="${XDG_CONFIG_HOME:-$HOME/.config}"
+SOCKET="$XDG_RUNTIME_DIR/swaybg-desktops.sock"
+LEAD=${LEAD:-10} # ms; makes up for the time a switch takes to get here and onto the screen
+
+# Everything below runs one at a time; a second start waits, then finds nothing to do.
+exec 9>"$XDG_RUNTIME_DIR/glass-wallpaper.lock"; flock 9
+
+stop() {
+    pkill -u "$UID" -x "$NAME" || return 0
+    for _ in $(seq 100); do pgrep -u "$UID" -x "$NAME" >/dev/null || return 0; sleep 0.02; done
+    pkill -9 -u "$UID" -x "$NAME"; sleep 0.1
+}
+
+args=()
+while IFS= read -r f; do args+=(-i "$f"); done < <(jq -r '.background.wallpapers[]?' "$CONFIG/illogical-impulse/config.json")
+[ ${#args[@]} -gt 0 ] || { stop; exit 0; } # no pictures wanted
+
+# The slide has to match niri's own animation: "damping,stiffness" of workspace-switch
+spring=$(python3 -I - "$CONFIG"/niri/config.kdl "$CONFIG"/niri/config.d/*.kdl <<'PY'
+import re, sys
+damping, stiffness, slowdown, off = 1.0, 1000.0, 1.0, False  # niri's defaults
+for path in sys.argv[1:]:
+    try: text = open(path).read()
+    except OSError: continue
+    text = re.sub(r'/\*.*?\*/', '', re.sub(r'//[^\n]*', '', text), flags=re.S)
+    for a in re.finditer(r'\banimations\s*\{((?:[^{}]|\{[^{}]*\})*)\}', text):
+        top = re.sub(r'\{[^{}]*\}', '', a[1])
+        off = off or bool(re.search(r'(?:^|[\s;])off\b', top))
+        if m := re.search(r'\bslowdown\s+([\d.]+)', top): slowdown = float(m[1])
+        if m := re.search(r'(?<!/-)\bworkspace-switch\s*\{([^{}]*)\}', a[1]):
+            off = off or bool(re.search(r'(?:^|[\s;])off\b', m[1]))
+            if d := re.search(r'\bdamping-ratio\s*=\s*([\d.]+)', m[1]): damping = float(d[1])
+            if s := re.search(r'\bstiffness\s*=\s*([\d.]+)', m[1]): stiffness = float(s[1])
+print("1,100000000" if off or slowdown <= 0 else f"{damping:g},{stiffness / slowdown**2:g}")
+PY
+)
+want=("$HOME/.local/bin/$NAME" -m fill "${args[@]}" --spring "${spring:-1,1000}" --lead "$LEAD")
+
+pid=$(pgrep -u "$UID" -x "$NAME" | head -n1)
+if [ -n "$pid" ] && [ "$1" != restart ] && [ -S "$SOCKET" ] &&
+    cmp -s <(tr '\0' '\n' < "/proc/$pid/cmdline") <(printf '%s\n' "${want[@]}"); then
+    exit 0
+fi
+
+stop
+rm -f "$SOCKET"
+setsid -f "${want[@]}" 9>&- >/dev/null 2>&1
+for _ in $(seq 100); do
+    [ -S "$SOCKET" ] && exit 0
+    sleep 0.02
+done
+echo "$NAME did not start; try it by hand: ${want[*]}" >&2
+exit 1

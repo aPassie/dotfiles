@@ -34,5 +34,6 @@ spawn-at-startup "qs" "-c" "ii" "--no-duplicate"
 // the machine with a black screen.
 spawn-at-startup "bash" "-c" "sleep 3; /home/shanks/.local/bin/niri-display-mode guard"
 
-// Desktop wallpaper.
-spawn-at-startup "swaybg" "-i" "/home/shanks/Downloads/desktopbg.jpg" "-m" "fill"
+// Desktop wallpapers, one per desktop in turn: a modified swaybg (~/.local/src/swaybg-desktops).
+// Pictures: background.wallpapers in ~/.config/illogical-impulse/config.json.
+spawn-at-startup "/home/shanks/.local/bin/glass-wallpaper"

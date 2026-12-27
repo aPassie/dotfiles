@@ -1,8 +1,8 @@
 [General]
 font=Outfit,10.5,-1,5,500,0,0,0,0,0,0,0,0,0,0,1
 menuFont=Outfit,10.5,-1,5,500,0,0,0,0,0,0,0,0,0,0,1
-toolBarFont=Outfit,10,-1,5,500,0,0,0,0,0,0,0,0,0,0,1
 smallestReadableFont=Outfit,9,-1,5,400,0,0,0,0,0,0,0,0,0,0,1
+toolBarFont=Outfit,10,-1,5,500,0,0,0,0,0,0,0,0,0,0,1
 widgetStyle=kvantum
 
 [Icons]
@@ -30,3 +30,8 @@ View Style=DetailTree
 
 [KShortcutsDialog Settings]
 Dialog Size=600,480
+
+[PreviewSettings]
+EnableRemoteFolderThumbnail=false
+MaximumRemoteSize=0
+MaximumSize=52428800

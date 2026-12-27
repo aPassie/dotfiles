@@ -25,7 +25,7 @@ Singleton {
             "text": action.text,
         })) ?? []
         property bool popup: false
-        // inline reply (PhoneLink's messages, KDE-style "inline-reply"), with suggested answers
+        // inline reply (KDE-style "inline-reply"), with suggested answers
         property bool hasReply: notification?.hasInlineReply ?? false
         property string replyPlaceholder: notification?.inlineReplyPlaceholder ?? ""
         property var choices: { try { return JSON.parse(notification?.hints["x-phonelink-choices"] ?? "[]") } catch (e) { return [] } }

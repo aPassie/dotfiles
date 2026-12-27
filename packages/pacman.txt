@@ -11,6 +11,9 @@ qt6-imageformats
 foot
 fish
 swaybg
+cairo
+gdk-pixbuf2
+wayland-protocols
 hyprlock
 hypridle
 cliphist

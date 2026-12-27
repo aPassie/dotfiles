@@ -1,6 +1,6 @@
 #!/bin/bash
 # Switch the NVIDIA dGPU's compute mode off, properly.
-#  - A unit left in "failed" state ignores `systemctl stop`, so bring it back to active first.
+#  - A unit left in "failed" state is restarted with `start` (allowed by polkit; reset-failed is NOT, and prompts for a password).
 #  - Browsers open the card as soon as it appears (their GPU helper process), and the disable
 #    script refuses while anything holds it. Those helpers restart on their own, so close them.
 #    Anything else holding the card (a real GPU job) is left alone and reported.
@@ -8,7 +8,6 @@ u=dgpu-compute.service
 holders() { for p in /proc/[0-9]*; do ls -l "$p/fd" 2>/dev/null | grep -q '/dev/nvidia' && echo "${p#/proc/}"; done; }
 
 for try in 1 2 3 4; do
-    systemctl reset-failed "$u" 2>/dev/null
     systemctl is-active -q "$u" || systemctl start "$u" 2>/dev/null
     for h in $(holders); do
         tr '\0' ' ' < "/proc/$h/cmdline" 2>/dev/null | grep -q -- '--type=gpu-process' && kill "$h" 2>/dev/null

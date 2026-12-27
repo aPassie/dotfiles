@@ -1,4 +1,6 @@
 [General]
+DoubleClickViewAction=none
+RememberOpenedTabs=false
 Version=202
 ViewPropsTimestamp=2026,6,9,17,26,57.442
 

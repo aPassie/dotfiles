@@ -1,0 +1,482 @@
+diff --git a/niri-ipc/src/lib.rs b/niri-ipc/src/lib.rs
+index 0aa3cb4..313926e 100644
+--- a/niri-ipc/src/lib.rs
++++ b/niri-ipc/src/lib.rs
+@@ -1441,6 +1441,11 @@ pub struct Workspace {
+     pub is_focused: bool,
+     /// Id of the active window on this workspace, if any.
+     pub active_window_id: Option<u64>,
++    /// Index of the per-workspace wallpaper that this workspace shows, if any.
++    ///
++    /// Wallpaper number `i` out of `n` is a background layer surface with the namespace
++    /// `wallpaper-<i>-of-<n>`.
++    pub wallpaper: Option<u8>,
+ }
+ 
+ /// Configured keyboard layouts.
+diff --git a/src/handlers/layer_shell.rs b/src/handlers/layer_shell.rs
+index 0c5c1cd..3355a97 100644
+--- a/src/handlers/layer_shell.rs
++++ b/src/handlers/layer_shell.rs
+@@ -136,6 +136,12 @@ impl State {
+                     &config,
+                 );
+ 
++                if let Some((_, count)) = mapped.wallpaper() {
++                    if let Some(mon) = self.niri.layout.monitor_for_output_mut(&output) {
++                        mon.set_wallpaper_count(count);
++                    }
++                }
++
+                 let prev = self
+                     .niri
+                     .mapped_layer_surfaces
+diff --git a/src/ipc/server.rs b/src/ipc/server.rs
+index db71da6..51ebd51 100644
+--- a/src/ipc/server.rs
++++ b/src/ipc/server.rs
+@@ -618,6 +618,7 @@ impl State {
+             if ipc_ws.idx != u8::try_from(ws_idx + 1).unwrap_or(u8::MAX)
+                 || ipc_ws.name.as_ref() != ws.name()
+                 || ipc_ws.output.as_ref() != output_name
++                || ipc_ws.wallpaper != ws.wallpaper
+             {
+                 need_workspaces_changed = true;
+                 break;
+@@ -672,6 +673,7 @@ impl State {
+                         is_active: mon.is_some_and(|mon| mon.active_workspace_idx() == ws_idx),
+                         is_focused: Some(id) == focused_ws_id,
+                         active_window_id: ws.active_window().map(|win| win.id().get()),
++                        wallpaper: ws.wallpaper,
+                     }
+                 })
+                 .collect();
+diff --git a/src/layer/mapped.rs b/src/layer/mapped.rs
+index f708a9c..a630eea 100644
+--- a/src/layer/mapped.rs
++++ b/src/layer/mapped.rs
+@@ -31,6 +31,9 @@ pub struct MappedLayer {
+     /// Up-to-date rules.
+     rules: ResolvedLayerRules,
+ 
++    /// Index and count, if this is one of several per-workspace wallpapers.
++    wallpaper: Option<(u8, u8)>,
++
+     /// Whether to recompute layer rules on the next commit.
+     ///
+     /// Set in the pre-commit hook when the layer changes; consumed in the commit handler.
+@@ -80,6 +83,7 @@ impl MappedLayer {
+         shadow_config.merge_with(&rules.shadow);
+ 
+         Self {
++            wallpaper: parse_wallpaper(surface.namespace()),
+             surface,
+             pre_commit_hook,
+             rules,
+@@ -157,6 +161,14 @@ impl MappedLayer {
+         std::mem::take(&mut self.recompute_rules_on_commit)
+     }
+ 
++    /// Returns the index and count if this is one of several per-workspace wallpapers.
++    ///
++    /// Such a surface is only drawn behind the workspaces that have its index assigned.
++    pub fn wallpaper(&self) -> Option<(u8, u8)> {
++        self.wallpaper
++            .filter(|_| self.surface.layer() == Layer::Background)
++    }
++
+     pub fn place_within_backdrop(&self) -> bool {
+         if !self.rules.place_within_backdrop {
+             return false;
+@@ -332,6 +344,13 @@ impl MappedLayer {
+     }
+ }
+ 
++/// Parses `wallpaper-<index>-of-<count>`.
++fn parse_wallpaper(namespace: &str) -> Option<(u8, u8)> {
++    let (index, count) = namespace.strip_prefix("wallpaper-")?.split_once("-of-")?;
++    let (index, count) = (index.parse().ok()?, count.parse().ok()?);
++    (index < count && count <= 100).then_some((index, count))
++}
++
+ impl Drop for MappedLayer {
+     fn drop(&mut self) {
+         remove_pre_commit_hook(self.surface.wl_surface(), &self.pre_commit_hook);
+diff --git a/src/layout/mod.rs b/src/layout/mod.rs
+index 5c4dd63..72e39a1 100644
+--- a/src/layout/mod.rs
++++ b/src/layout/mod.rs
+@@ -4910,6 +4910,8 @@ impl<W: LayoutElement> Layout<W> {
+                             }
+                         }
+                     }
++
++                    mon.assign_wallpapers();
+                 }
+             }
+             MonitorSet::NoOutputs { workspaces, .. } => {
+diff --git a/src/layout/monitor.rs b/src/layout/monitor.rs
+index 53c0606..2f9419e 100644
+--- a/src/layout/monitor.rs
++++ b/src/layout/monitor.rs
+@@ -72,6 +72,8 @@ pub struct Monitor<W: LayoutElement> {
+     pub(super) workspace_switch: Option<WorkspaceSwitch>,
+     /// Indication where an interactively-moved window is about to be placed.
+     pub(super) insert_hint: Option<InsertHint>,
++    /// How many wallpapers the workspaces take turns with, once a client has provided some.
++    wallpaper_count: Option<u8>,
+     /// Insert hint element for rendering.
+     insert_hint_element: InsertHintElement,
+     /// Location to render the insert hint element.
+@@ -337,6 +339,7 @@ impl<W: LayoutElement> Monitor<W> {
+             active_workspace_idx,
+             previous_workspace_id: None,
+             insert_hint: None,
++            wallpaper_count: None,
+             insert_hint_element: InsertHintElement::new(options.layout.insert_hint),
+             insert_hint_render_loc: None,
+             overview_open: false,
+@@ -403,6 +406,56 @@ impl<W: LayoutElement> Monitor<W> {
+         self.windows().any(|win| win.id() == window)
+     }
+ 
++    pub fn wallpaper_count(&self) -> Option<u8> {
++        self.wallpaper_count
++    }
++
++    pub fn set_wallpaper_count(&mut self, count: u8) {
++        // Workspaces that came from another monitor keep their wallpaper.
++        if self
++            .wallpaper_count
++            .replace(count)
++            .is_some_and(|c| c != count)
++        {
++            for ws in &mut self.workspaces {
++                ws.wallpaper = None;
++            }
++        }
++    }
++
++    /// Picks a wallpaper for every workspace that needs one.
++    ///
++    /// A new workspace takes the wallpaper after the one above it, and keeps it. Only the spare
++    /// empty workspace at the end can still change, and only while it is out of view.
++    pub(super) fn assign_wallpapers(&mut self) {
++        let Some(count) = self.wallpaper_count else {
++            return;
++        };
++
++        let last = self.workspaces.len() - 1;
++        let is_spare = !self.workspaces[last].has_windows_or_name()
++            && !self
++                .workspaces_with_render_geo_idx()
++                .any(|((idx, _), _)| idx == last);
++        if is_spare && last > 0 {
++            self.workspaces[last].wallpaper = None;
++        }
++
++        for idx in 0..=last {
++            if self.workspaces[idx].wallpaper.is_some_and(|x| x < count) {
++                continue;
++            }
++
++            let get = |idx: usize| Some(self.workspaces.get(idx)?.wallpaper? % count);
++            self.workspaces[idx].wallpaper = Some(match (idx.checked_sub(1), get(idx + 1)) {
++                (Some(above), _) => (get(above).unwrap_or(0) + 1) % count,
++                // New workspace at the very top: differ from the one below.
++                (None, Some(below)) => (below + (count - 1)) % count,
++                (None, None) => 0,
++            });
++        }
++    }
++
+     pub fn add_workspace_at(&mut self, idx: usize) {
+         let ws = Workspace::new(
+             self.output.clone(),
+diff --git a/src/layout/tile.rs b/src/layout/tile.rs
+index 86c7eba..136767d 100644
+--- a/src/layout/tile.rs
++++ b/src/layout/tile.rs
+@@ -1457,9 +1457,9 @@ impl<W: LayoutElement> Tile<W> {
+         let mut output_background = None;
+         let mut output_backdrop = None;
+         if let Some(xray) = &mut xray {
+-            screencast_background = Some(Rc::clone(&xray.background[screencast_idx]));
++            screencast_background = Some(xray.background[screencast_idx].clone());
+             screencast_backdrop = Some(Rc::clone(&xray.backdrop[screencast_idx]));
+-            output_background = Some(Rc::clone(&xray.background[output_idx]));
++            output_background = Some(xray.background[output_idx].clone());
+             output_backdrop = Some(Rc::clone(&xray.backdrop[output_idx]));
+ 
+             if xray_has_blocked_out_layers {
+diff --git a/src/layout/workspace.rs b/src/layout/workspace.rs
+index 49548a8..1c7226b 100644
+--- a/src/layout/workspace.rs
++++ b/src/layout/workspace.rs
+@@ -109,6 +109,9 @@ pub struct Workspace<W: LayoutElement> {
+     /// Layout config overrides for this workspace.
+     layout_config: Option<niri_config::LayoutPart>,
+ 
++    /// Index of the per-workspace wallpaper drawn behind this workspace.
++    pub wallpaper: Option<u8>,
++
+     /// Unique ID of this workspace.
+     id: WorkspaceId,
+ }
+@@ -270,6 +273,7 @@ impl<W: LayoutElement> Workspace<W> {
+             options,
+             name: config.map(|c| c.name.0),
+             layout_config,
++            wallpaper: None,
+             id: WorkspaceId::next(),
+         }
+     }
+@@ -334,6 +338,7 @@ impl<W: LayoutElement> Workspace<W> {
+             options,
+             name: config.map(|c| c.name.0),
+             layout_config,
++            wallpaper: None,
+             id: WorkspaceId::next(),
+         }
+     }
+diff --git a/src/niri.rs b/src/niri.rs
+index ec40e01..4e134c1 100644
+--- a/src/niri.rs
++++ b/src/niri.rs
+@@ -1,6 +1,7 @@
+ use std::cell::{Cell, RefCell};
+ use std::collections::{HashMap, HashSet};
+ use std::ffi::OsString;
++use std::iter::zip;
+ use std::os::unix::net::UnixStream;
+ use std::path::PathBuf;
+ use std::rc::Rc;
+@@ -153,6 +154,7 @@ use crate::protocols::screencopy::{Screencopy, ScreencopyBuffer, ScreencopyManag
+ use crate::protocols::virtual_pointer::VirtualPointerManagerState;
+ use crate::render_helpers::blur::BlurOptions;
+ use crate::render_helpers::debug::push_opaque_regions;
++use crate::render_helpers::effect_buffer::EffectBuffer;
+ use crate::render_helpers::primary_gpu_texture::PrimaryGpuTextureRenderElement;
+ use crate::render_helpers::renderer::NiriRenderer;
+ use crate::render_helpers::solid_color::{SolidColorBuffer, SolidColorRenderElement};
+@@ -4106,13 +4108,21 @@ impl Niri {
+ 
+                 state.xray.workspaces.clear();
+                 let mon = self.layout.monitor_for_output(out).unwrap();
++                let wallpaper_count = mon.wallpaper_count().unwrap_or(1);
+                 for (ws, geo) in mon.workspaces_with_render_geo() {
+                     let bg_color = ws.render_background().color();
+-                    state.xray.workspaces.push((geo, bg_color));
++                    let wallpaper = ws.wallpaper.unwrap_or(0).min(wallpaper_count - 1);
++                    let wallpaper = usize::from(wallpaper);
++                    state.xray.workspaces.push((geo, bg_color, wallpaper));
+                 }
+                 state.xray.backdrop_color = state.backdrop_buffer.color();
+                 let blur_options = BlurOptions::from(self.config.borrow().blur);
+-                for buf in &state.xray.background {
++                for bufs in &mut state.xray.background {
++                    bufs.resize_with(wallpaper_count.into(), || {
++                        Rc::new(RefCell::new(EffectBuffer::new()))
++                    });
++                }
++                for buf in state.xray.background.iter().flatten() {
+                     let mut buffer = buf.borrow_mut();
+                     buffer.update_size(size, scale);
+                     buffer.update_blur_options(blur_options);
+@@ -4297,6 +4307,9 @@ impl Niri {
+         // Get layer-shell elements.
+         let layer_map = layer_map_for_output(output);
+ 
++        // The wallpaper of the workspace that's currently being drawn.
++        let mut wallpaper = mon.active_workspace_ref().wallpaper;
++
+         // We use macros instead of closures to avoid borrowing issues (renderer and push() go
+         // into different functions).
+         macro_rules! push_popups_from_layer {
+@@ -4332,6 +4345,7 @@ impl Niri {
+                     $ns,
+                     &layer_map,
+                     $layer,
++                    wallpaper,
+                     $xray_pos,
+                     $backdrop,
+                     $push,
+@@ -4418,6 +4432,7 @@ impl Niri {
+                 // damage tracker.
+                 let ns = Some(ws.id().get() as usize);
+                 let xray_pos = XrayPos::new(geo.loc, zoom);
++                wallpaper = ws.wallpaper;
+                 push_normal_from_layer!(Layer::Bottom, ns, xray_pos, process!(geo));
+                 push_normal_from_layer!(Layer::Background, ns, xray_pos, process!(geo));
+ 
+@@ -4428,6 +4443,7 @@ impl Niri {
+         mon.render_workspace_shadows(ctx.renderer, &mut |elem| push(elem.into()));
+ 
+         // Then the backdrop.
++        wallpaper = mon.active_workspace_ref().wallpaper;
+         push_popups_from_layer!(Layer::Background, true);
+         push_normal_from_layer!(Layer::Background, true);
+ 
+@@ -4456,8 +4472,8 @@ impl Niri {
+         // Perhaps in the future when offscreen rendering becomes on-demand, this optimization will
+         // be possible.
+ 
+-        let mut buffer = xray.background[ctx.target as usize].borrow_mut();
+-        {
++        for (wallpaper, buffer) in zip(0.., &xray.background[ctx.target as usize]) {
++            let mut buffer = buffer.borrow_mut();
+             let elements = buffer.elements();
+             elements.clear();
+             self.render_layer_normal(
+@@ -4465,6 +4481,7 @@ impl Niri {
+                 None,
+                 &layer_map,
+                 Layer::Background,
++                Some(wallpaper),
+                 XrayPos::default(),
+                 false,
+                 &mut |elem| elements.push(elem.into()),
+@@ -4473,6 +4490,8 @@ impl Niri {
+             elements.shrink_to_fit();
+         }
+ 
++        let mon = self.layout.monitor_for_output(output).unwrap();
++        let active_wallpaper = mon.active_workspace_ref().wallpaper;
+         let mut buffer = xray.backdrop[ctx.target as usize].borrow_mut();
+         {
+             let elements = buffer.elements();
+@@ -4482,6 +4501,7 @@ impl Niri {
+                 None,
+                 &layer_map,
+                 Layer::Background,
++                active_wallpaper,
+                 XrayPos::default(),
+                 true,
+                 &mut |elem| elements.push(elem.into()),
+@@ -4497,7 +4517,7 @@ impl Niri {
+ 
+         // Clear the xray elements for all render targets after all rendering that could use them
+         // did so.
+-        for buf in &xray.background {
++        for buf in xray.background.iter().flatten() {
+             buf.borrow_mut().elements().clear();
+         }
+         for buf in &xray.backdrop {
+@@ -4546,11 +4566,19 @@ impl Niri {
+         ns: Option<usize>,
+         layer_map: &LayerMap,
+         layer: Layer,
++        wallpaper: Option<u8>,
+         xray_pos: XrayPos,
+         for_backdrop: bool,
+         push: &mut dyn FnMut(LayerSurfaceRenderElement<R>),
+     ) {
+         for (mapped, geo) in self.layers_in_render_order(layer_map, layer, for_backdrop) {
++            if mapped
++                .wallpaper()
++                .is_some_and(|(x, _)| wallpaper != Some(x))
++            {
++                continue; // The wallpaper of other workspaces.
++            }
++
+             let loc = geo.loc.to_f64();
+             let xray_pos = xray_pos.offset(loc);
+             mapped.render_normal(ctx.r(), ns, loc, xray_pos, push);
+@@ -4840,7 +4868,6 @@ impl Niri {
+         }
+ 
+         let xray = &self.output_state[output].xray;
+-        let xray_bg = xray.background[RenderTarget::Output as usize].borrow();
+         let xray_bd = xray.backdrop[RenderTarget::Output as usize].borrow();
+ 
+         for layer in layer_map_for_output(output).layers() {
+@@ -4862,10 +4889,16 @@ impl Niri {
+                 // refactor to draw background effects outside offscreens it won't be a problem.
+                 if is_background && !render_element_states.element_was_presented(id.clone()) {
+                     // A layer may be present either in background or backdrop, never in both.
+-                    if xray_bg
+-                        .render_element_states()
+-                        .is_some_and(|s| s.element_was_presented(id.clone()))
+-                    {
++                    let xray_bg = xray.background[RenderTarget::Output as usize]
++                        .iter()
++                        .map(|buf| buf.borrow())
++                        .find(|buf| {
++                            render_element_states.element_was_presented(buf.id().clone())
++                                && buf
++                                    .render_element_states()
++                                    .is_some_and(|s| s.element_was_presented(id.clone()))
++                        });
++                    if let Some(xray_bg) = xray_bg {
+                         id = xray_bg.id().clone();
+                     } else if xray_bd
+                         .render_element_states()
+diff --git a/src/render_helpers/xray.rs b/src/render_helpers/xray.rs
+index f4b4f86..2fa8997 100644
+--- a/src/render_helpers/xray.rs
++++ b/src/render_helpers/xray.rs
+@@ -24,10 +24,12 @@ use crate::utils::region::TransformedRegion;
+ #[derive(Debug)]
+ pub struct Xray {
+     // The buffers are per-render-target to avoid constant rerendering when screencasting.
+-    pub background: [Rc<RefCell<EffectBuffer>>; RenderTarget::COUNT],
++    // There is one background per per-workspace wallpaper, and always at least one.
++    pub background: [Vec<Rc<RefCell<EffectBuffer>>>; RenderTarget::COUNT],
+     pub backdrop: [Rc<RefCell<EffectBuffer>>; RenderTarget::COUNT],
+     pub backdrop_color: Color32F,
+-    pub workspaces: Vec<(Rectangle<f64, Logical>, Color32F)>,
++    /// Geometry, background color and index into `background` of every visible workspace.
++    pub workspaces: Vec<(Rectangle<f64, Logical>, Color32F, usize)>,
+ }
+ 
+ /// Position for drawing xray background.
+@@ -86,7 +88,7 @@ pub struct XrayElement {
+ impl Xray {
+     pub fn new() -> Self {
+         Self {
+-            background: array::from_fn(|_| Rc::new(RefCell::new(EffectBuffer::new()))),
++            background: array::from_fn(|_| vec![Rc::new(RefCell::new(EffectBuffer::new()))]),
+             backdrop: array::from_fn(|_| Rc::new(RefCell::new(EffectBuffer::new()))),
+             backdrop_color: Color32F::TRANSPARENT,
+             workspaces: Vec::new(),
+@@ -124,17 +126,23 @@ impl Xray {
+ 
+         let mut skip_backdrop = intersection_with_backdrop.is_none();
+ 
+-        let mut background = self.background[ctx.target as usize].borrow_mut();
+-        let prev = background.commit();
+-        if background.prepare(ctx.renderer, blur) {
+-            if background.commit() != prev {
+-                trace!("background damaged");
++        for (ws_geo, bg_color, idx) in &self.workspaces {
++            // Don't render the background of a workspace that isn't under the element.
++            if !ws_geo.overlaps(geo_in_backdrop) {
++                continue;
+             }
+ 
+-            let clip_geo_size = Vec2::new(clip_geo.size.w as f32, clip_geo.size.h as f32);
+-            let buf_size = background.logical_size();
++            let buffer = &self.background[ctx.target as usize][*idx];
++            let mut background = buffer.borrow_mut();
++            let prev = background.commit();
++            if background.prepare(ctx.renderer, blur) {
++                if background.commit() != prev {
++                    trace!("background damaged");
++                }
++
++                let clip_geo_size = Vec2::new(clip_geo.size.w as f32, clip_geo.size.h as f32);
++                let buf_size = background.logical_size();
+ 
+-            for (ws_geo, bg_color) in &self.workspaces {
+                 // If the background color is opaque, check if the workspace fully covers the
+                 // element. In this case, we will skip the backdrop element since it's fully
+                 // covered.
+@@ -188,7 +196,7 @@ impl Xray {
+                 geometry.loc += params.geometry.loc;
+ 
+                 let elem = XrayElement {
+-                    buffer: self.background[ctx.target as usize].clone(),
++                    buffer: buffer.clone(),
+                     id: background.id().clone(),
+                     geometry,
+                     src,
