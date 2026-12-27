@@ -13,7 +13,7 @@ verify, then run `tools/sync-from-home.sh` and commit.
 2. `./install.sh --dry-run`, then `./install.sh`. It copies `.config` and `.local` into `$HOME`
    (replaced files go to `~/.dotfiles-backup-<date>`), rewrites `/home/shanks` to the new home
    path, builds Dolphin's shim, enables the user services and merges the Claude hooks.
-3. Do the manual steps the script prints: SF Pro font, wallpaper, lock-screen image, weather
+3. Do the manual steps the script prints: SF Pro font, weather
    city, `fisher update`.
 4. Only on the same laptop (Lenovo Legion Slim 5 16APH8): install `system/` by hand. Each file
    sits at its real path under `system/` (`system/etc/...`, `system/usr/local/...`). Read

@@ -64,6 +64,14 @@ rm -rf .local/src/swaybg-desktops/build
 # the niri patch that makes niri itself draw each desktop's picture
 cpf .local/src/niri-wallpaper-patch/workspace-wallpaper.patch
 
+# ── pictures: the desktop wallpapers in use, the lock screen's, and the previous wallpaper ──
+mkdir -p Pictures/Wallpapers
+{ jq -r '.background.wallpapers[]' "$HOME/.config/illogical-impulse/config.json"
+  sed -nE 's|^ *path *= *~/|'"$HOME"'/|p' "$HOME/.config/hypr/hyprlock.conf"; } | while read -r f; do
+    case "$f" in "$HOME"/Pictures/*) cpf "${f#"$HOME"/}" ;; *) echo "skip (not in ~/Pictures): $f" ;; esac
+done
+[ -r "$HOME/Downloads/desktopbg.jpg" ] && cp "$HOME/Downloads/desktopbg.jpg" Pictures/Wallpapers/
+
 # ── leave private things out ────────────────────────────────────────────────
 rm -f  .config/quickshell/ii/assets/fonts/SF-Pro-*.otf        # Apple's font: not redistributable
 rm -rf .config/quickshell/ii/docs

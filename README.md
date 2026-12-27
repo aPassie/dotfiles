@@ -63,7 +63,9 @@ Then the things the script cannot do:
    `SF-Pro-Text-Medium.otf` from the `.dmg` (`7z x` twice works) and put it in
    `~/.config/quickshell/ii/assets/fonts/`.
 2. **Wallpapers.** Desktops take turns with the pictures listed in `background.wallpapers` in
-   `~/.config/illogical-impulse/config.json`; put your own there (one or more, full paths).
+   `~/.config/illogical-impulse/config.json`. Mine are in `Pictures/` and get installed; to use
+   your own, list them there (one or more, full paths). My previous one is
+   `Pictures/Wallpapers/desktopbg.jpg`.
    They are drawn by `swaybg-desktops`, a modified swaybg that `install.sh` builds from
    `~/.local/src/swaybg-desktops`. The bar derives its tint from them.
    Optional: with stock niri 26.04 the arriving desktop shows the old picture during a touchpad
@@ -72,7 +74,7 @@ Then the things the script cannot do:
    `git apply <patch>`, `cargo build --release`) draws each desktop's own picture instead;
    `swaybg-desktops` notices it by itself.
 3. **Lock-screen image.** `~/.config/hypr/hyprlock.conf` names a picture under
-   `~/Pictures/Wallpapers/` (`path = ...`). Put an image there or change the path.
+   `~/Pictures/Wallpapers/` (`path = ...`). It is installed too; change the path to use another.
 4. **Weather.** Set `latitude`, `longitude` and `place` under `bar.weather` in
    `~/.config/illogical-impulse/config.json`.
 5. **Fish prompt.** `fisher update` installs the tide prompt listed in `fish_plugins`.
@@ -122,7 +124,7 @@ git diff --stat && git commit -am "..." && git push
 
 ## Not in this repository
 
-- Apple's SF Pro font and the wallpaper image (see above).
+- Apple's SF Pro font (see above).
 - Browser profiles, application data, caches.
 - A few personal scripts and their key binds, stripped by `tools/sync-from-home.sh` using a
   local, uncommitted list.
@@ -134,3 +136,4 @@ The shell under `.config/quickshell/ii/` started from
 distributed under the same licence, GPL-3.0 (`.config/quickshell/ii/LICENSE`). The glass bar,
 panels and services under `modules/ii/glassbar/` and `services/Glass*.qml` are new work on top
 of it. Icons come from the WhiteSur icon theme, installed as a package.
+The pictures in `Pictures/` belong to their artists and are not covered by that licence.

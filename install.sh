@@ -5,8 +5,8 @@
 #   ./install.sh              copy, build Dolphin's shim, enable the user services
 #
 # It only touches your home folder and never asks for a password. Files it replaces are kept in
-# ~/.dotfiles-backup-<date>. Packages, the files under system/, the SF Pro font and the
-# wallpaper are separate steps: they are printed at the end and described in README.md.
+# ~/.dotfiles-backup-<date>. Packages, the files under system/, and the SF Pro font
+# are separate steps: they are printed at the end and described in README.md.
 set -eu
 REPO="$(cd "$(dirname "$0")" && pwd)"
 DRY=""; [ "${1:-}" = "--dry-run" ] && DRY="--dry-run"
@@ -16,6 +16,8 @@ command -v rsync >/dev/null || { echo "rsync is needed: sudo pacman -S rsync"; e
 
 echo "== copying .config and .local into $HOME"
 rsync -a $DRY --itemize-changes --backup --backup-dir="$BACKUP" "$REPO/.config" "$REPO/.local" "$HOME/" | grep -v '/$' | sed 's/^/   /' | head -400
+echo "== copying the wallpapers into $HOME/Pictures (existing files are kept)"
+rsync -a $DRY --itemize-changes --ignore-existing "$REPO/Pictures" "$HOME/" | grep -v '/$' | sed 's/^/   /' || true
 [ -n "$DRY" ] && { echo "(dry run: nothing changed)"; exit 0; }
 
 # The files were written on a machine whose home is /home/shanks.
@@ -80,9 +82,9 @@ Still to do by hand (details in README.md):
   1. Packages:      sudo pacman -S --needed - < packages/pacman.txt
                     yay -S --needed - < packages/aur.txt
   2. SF Pro font:   put SF-Pro-Text-Medium.otf in ~/.config/quickshell/ii/assets/fonts/
-  3. Wallpapers:    list your pictures in background.wallpapers in
+  3. Wallpapers:    installed; to use your own, list them in background.wallpapers in
                     ~/.config/illogical-impulse/config.json
-  4. Lock screen:   hyprlock shows the image named in ~/.config/hypr/hyprlock.conf (path = ...)
+  4. Lock screen:   installed; to change it, edit path = ... in ~/.config/hypr/hyprlock.conf
   5. Weather:       set bar.weather latitude, longitude and place in
                     ~/.config/illogical-impulse/config.json
   6. Fish prompt:   fisher update
